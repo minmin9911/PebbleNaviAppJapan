@@ -9,7 +9,7 @@
       "location",
       "configurable"
     ],
-    "displayName": "Navi App",
+    "displayName": "NaviAppJapan",
     "enableMultiJS": true,
     "messageKeys": [
       "REQUEST_WEATHER",
@@ -59,14 +59,14 @@
       "chalk",
       "basalt"
     ],
-    "uuid": "64f06958-8a2e-4709-b672-0c3a859e7914",
+    "uuid": "f8a1395a-ea8b-447c-8418-23d050ae096a",
     "watchapp": {
       "watchface": false
     }
   },
   "version": "1.1.10",
   "scripts": {
-    "pretsc": "node scripts/inline-settings.js && echo \"export const VERSION = '$npm_package_version';\" > src/pkjs/version.ts",
+    "pretsc": "node scripts/inline-settings.js && node scripts/generate-version.js",
     "tsc": "tsc",
     "build": "npm run pretsc && npm run tsc; pebble build",
     "start": "npx tsc; pebble build; pebble install --emulator emery",

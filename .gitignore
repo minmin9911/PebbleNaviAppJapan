@@ -12,3 +12,11 @@ benchmark/results/
 benchmark/encode.bundle.js
 benchmark/c/decode_bench
 benchmark/c/decode_bench.dSYM/
+
+# Local project work
+/.docs/
+/.local/
+
+# Original artwork kept outside build inputs
+/source-assets/
+/originals/
