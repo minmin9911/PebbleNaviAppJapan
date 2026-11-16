@@ -65,13 +65,13 @@ var mapHandler;
                     var pos = mapHandler.getCurrentPosition();
                     if (pos) {
                         var destinations = (0, helper_1.loadDestinations)();
-                        var existing = destinations.find(function (d) { return d.name === 'Saved Location'; });
+                        var existing = destinations.find(function (d) { return d.name === '保存した現在地' || d.name === 'Saved Location'; });
                         if (existing) {
                             existing.lat = pos.lat;
                             existing.lng = pos.lng;
                         }
                         else {
-                            destinations.push({ lat: pos.lat, lng: pos.lng, name: 'Saved Location' });
+                            destinations.push({ lat: pos.lat, lng: pos.lng, name: '保存した現在地' });
                         }
                         (0, helper_1.saveDestinations)(destinations);
                         console.log('Saved current location as Saved Location');

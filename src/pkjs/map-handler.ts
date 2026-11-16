@@ -14,7 +14,6 @@ import { MapState, renderForState, RenderOutput } from './server/stateRenderer';
 import { Destination } from './index';
 import { distanceToRoute, RouteResult, routeProgress } from './server/routing';
 import {
-  asciiNormalize,
   encodeAdaptive,
   loadExperimentalEnabled,
   loadSettings,
@@ -27,6 +26,7 @@ import {
   loadNavInfoLine2Size,
 } from './helper';
 import { ENABLE_LOGS } from './test-data';
+import { japaneseDirection, truncateUtf8 } from './japanese';
 
 type PartialMapState = Partial<MapState>;
 const DEFAULT_ZOOM = 16;
@@ -153,7 +153,7 @@ export class MapHandler {
               this.existingRoute = undefined;
               state.origin = state.currentPos;
               Pebble.sendAppMessage(
-                { NAV_INFO_LINE1: 'Recalculating...', NAV_INFO_LINE2: '', ROUTE_ACTIVE: 0 },
+                { NAV_INFO_LINE1: '経路を再検索中', NAV_INFO_LINE2: '', ROUTE_ACTIVE: 0 },
                 () => {},
                 (err) => console.error('Recalculating send failed: ' + err.error),
               );
@@ -424,8 +424,8 @@ export class MapHandler {
 
     if (!output.route) {
       if (loadShowDestinationHint()) {
-        dict.NAV_INFO_LINE1 = 'Select Destination';
-        dict.NAV_INFO_LINE2 = 'Add Destination in Pebble-App';
+        dict.NAV_INFO_LINE1 = '目的地を選択';
+        dict.NAV_INFO_LINE2 = 'スマホで目的地を追加';
       } else {
         dict.NAV_INFO_LINE1 = '';
         dict.NAV_INFO_LINE2 = '';
@@ -448,7 +448,7 @@ export class MapHandler {
       const m = Math.round(remainingDuration / 60);
       const h = Math.floor(m / 60);
       const mins = m % 60;
-      const time = h > 0 ? (mins > 0 ? `${h} h ${mins} min` : `${h} h`) : `${m} min`;
+      const time = h > 0 ? (mins > 0 ? `${h}時間${mins}分` : `${h}時間`) : `${m}分`;
 
       // Navigation Info 2st Line
       if (units === 'imperial') {
@@ -471,9 +471,9 @@ export class MapHandler {
 
         const size = loadNavInfoLine2Size();
         if (size == 'small') {
-          dict.NAV_INFO_LINE2 = `${ns.step.modifier || ''} ${asciiNormalize(ns.step.name) || ''} (${stepDist})`;
+          dict.NAV_INFO_LINE2 = `${japaneseDirection(ns.step.modifier)} ${truncateUtf8(ns.step.name || '', 90)} (${stepDist})`;
         } else {
-          dict.NAV_INFO_LINE2 = `${ns.step.modifier || ''} (${stepDist})`;
+          dict.NAV_INFO_LINE2 = `${japaneseDirection(ns.step.modifier)} (${stepDist})`;
         }
       } else {
         dict.NAV_INFO_LINE2 = '';

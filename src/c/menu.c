@@ -1,9 +1,10 @@
 #include <pebble.h>
 #include "menu.h"
 #include "dictation.h"
+#include "utf8.h"
 
 #define MAX_DEST_NAMES 30
-#define MAX_NAME_LEN 32
+#define MAX_NAME_LEN 64
 #define ITEM_HEIGHT 36
 
 static MenuMode s_mode = MODE_MAP;
@@ -11,11 +12,11 @@ static Layer* s_menu_layer;
 static MenuSendCallback s_send_cb;
 static bool s_has_route;
 static bool s_backlight_on;
-static char s_backlight_label[20];
+static char s_backlight_label[32];
 static RouteMode s_route_mode;
-static char s_route_label[20];
+static char s_route_label[32];
 static bool s_rotation_mode;
-static char s_rotation_label[20];
+static char s_rotation_label[32];
 
 static int s_selected_index;
 
@@ -29,24 +30,24 @@ static bool s_show_dictation;
 static void update_backlight_label(void)
 {
     snprintf(s_backlight_label, sizeof(s_backlight_label),
-             s_backlight_on ? "Backlight: On" : "Backlight: Off");
+             s_backlight_on ? "照明: オン" : "照明: オフ");
 }
 
 static void update_route_label(void)
 {
     static const char* names[] = {
-        [ROUTE_MODE_WALKING] = "Walking",
-        [ROUTE_MODE_CYCLING] = "Cycling",
-        [ROUTE_MODE_DRIVING] = "Driving",
+        [ROUTE_MODE_WALKING] = "徒歩",
+        [ROUTE_MODE_CYCLING] = "自転車",
+        [ROUTE_MODE_DRIVING] = "車",
     };
     snprintf(s_route_label, sizeof(s_route_label),
-             "Mode: %s", names[s_route_mode]);
+             "移動: %s", names[s_route_mode]);
 }
 
 static void update_rotation_label(void)
 {
     snprintf(s_rotation_label, sizeof(s_rotation_label),
-             "Rotate Map: %s", s_rotation_mode ? "On" : "Off");
+             "地図回転: %s", s_rotation_mode ? "オン" : "オフ");
 }
 
 static void draw_about(GContext* ctx, GRect bounds)
@@ -56,12 +57,12 @@ static void draw_about(GContext* ctx, GRect bounds)
     graphics_context_set_text_color(ctx, GColorWhite);
 
     const char* lines[] = {
-        "Map data:",
+        "地図データ:",
         "(c) OpenStreetMap",
         "contributors (ODbL)",
         "",
-        "Full attributions",
-        "in phone settings",
+        "著作権表示は",
+        "スマホの設定へ",
     };
     int num_lines = sizeof(lines) / sizeof(lines[0]);
     int line_h = 18;
@@ -125,13 +126,13 @@ static void menu_layer_update_proc(Layer* layer, GContext* ctx)
             const char* text;
             switch (slot)
             {
-                case 0: text = "Select Destination"; break;
-                case 1: text = "Stop Routing";       break;
-                case 2: text = "Save Location";      break;
+                case 0: text = "目的地を選択"; break;
+                case 1: text = "案内を終了";       break;
+                case 2: text = "現在地を保存";      break;
                 case 3: text = s_route_label;        break;
                 case 4: text = s_backlight_label;    break;
                 case 5: text = s_rotation_label;     break;
-                default: text = "About";             break;
+                default: text = "アプリ情報";             break;
             }
 
 #if defined(PBL_ROUND)
@@ -211,7 +212,7 @@ static void menu_layer_update_proc(Layer* layer, GContext* ctx)
 
             if (show_dictate && slot == 0)
             {
-                graphics_draw_text(ctx, "> Dictate",
+                graphics_draw_text(ctx, "> 音声入力",
                                    fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD),
                                    item_rect, GTextOverflowModeTrailingEllipsis,
                                    GTextAlignmentCenter, NULL);
@@ -579,8 +580,7 @@ bool menu_handle_message(DictionaryIterator* iter)
             int idx = idx_t->value->uint8;
             if (idx < MAX_DEST_NAMES)
             {
-                strncpy(s_dest_names[idx], name_t->value->cstring, MAX_NAME_LEN - 1);
-                s_dest_names[idx][MAX_NAME_LEN - 1] = '\0';
+                utf8_copy(s_dest_names[idx], sizeof(s_dest_names[idx]), name_t->value->cstring);
                 s_dest_names_received++;
 
                 if (s_dest_names_total > 0 && s_dest_names_received >= s_dest_names_total)

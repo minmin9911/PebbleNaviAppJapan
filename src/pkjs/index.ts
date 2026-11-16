@@ -82,12 +82,12 @@ fromEvent(Pebble, 'appmessage')
             const pos = mapHandler.getCurrentPosition();
             if (pos) {
               const destinations = loadDestinations();
-              const existing = destinations.find((d) => d.name === 'Saved Location');
+              const existing = destinations.find((d) => d.name === '保存した現在地' || d.name === 'Saved Location');
               if (existing) {
                 existing.lat = pos.lat;
                 existing.lng = pos.lng;
               } else {
-                destinations.push({ lat: pos.lat, lng: pos.lng, name: 'Saved Location' });
+                destinations.push({ lat: pos.lat, lng: pos.lng, name: '保存した現在地' });
               }
               saveDestinations(destinations);
               console.log('Saved current location as Saved Location');

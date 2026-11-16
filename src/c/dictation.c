@@ -1,5 +1,6 @@
 #include <pebble.h>
 #include "dictation.h"
+#include "utf8.h"
 
 static DictationCallback s_callback;
 
@@ -36,8 +37,7 @@ static void callback(DictationSession *session,
         case DictationSessionStatusSuccess:
             if (transcription && strlen(transcription) > 0)
             {
-                strncpy(s_text, transcription, sizeof(s_text) - 1);
-                s_text[sizeof(s_text) - 1] = '\0';
+                utf8_copy(s_text, sizeof(s_text), transcription);
                 DictionaryIterator* iter;
                 AppMessageResult result = app_message_outbox_begin(&iter);
                 if (result == APP_MSG_OK)
@@ -45,12 +45,12 @@ static void callback(DictationSession *session,
                     dict_write_cstring(iter, MESSAGE_KEY_DICTATE_TEXT, s_text);
                     app_message_outbox_send();
                 }
-                snprintf(s_status_text, sizeof(s_status_text), "Searching...");
+                snprintf(s_status_text, sizeof(s_status_text), "検索中...");
                 if (s_callback) s_callback(DictationEventSearching, s_status_text);
             }
             else
             {
-                snprintf(s_status_text, sizeof(s_status_text), "No speech detected");
+                snprintf(s_status_text, sizeof(s_status_text), "音声を検出できません");
                 if (s_callback) s_callback(DictationEventFailed, s_status_text);
             }
             break;
@@ -60,17 +60,17 @@ static void callback(DictationSession *session,
             break;
 
         case DictationSessionStatusFailureNoSpeechDetected:
-            snprintf(s_status_text, sizeof(s_status_text), "No speech detected");
+            snprintf(s_status_text, sizeof(s_status_text), "音声を検出できません");
             if (s_callback) s_callback(DictationEventFailed, s_status_text);
             break;
 
         case DictationSessionStatusFailureConnectivityError:
-            snprintf(s_status_text, sizeof(s_status_text), "Connectivity error");
+            snprintf(s_status_text, sizeof(s_status_text), "通信エラー");
             if (s_callback) s_callback(DictationEventFailed, s_status_text);
             break;
 
         default:
-            snprintf(s_status_text, sizeof(s_status_text), "Dictation failed");
+            snprintf(s_status_text, sizeof(s_status_text), "音声入力に失敗");
             if (s_callback) s_callback(DictationEventFailed, s_status_text);
             break;
     }
@@ -109,7 +109,7 @@ bool dictation_start(void)
     s_session = dictation_session_create(256, callback, NULL);
     if (!s_session)
     {
-        snprintf(s_status_text, sizeof(s_status_text), "Dictation unavailable");
+        snprintf(s_status_text, sizeof(s_status_text), "音声入力は利用不可");
         if (s_callback) s_callback(DictationEventFailed, s_status_text);
         return false;
     }
@@ -120,7 +120,7 @@ bool dictation_start(void)
     if (dictation_session_start(s_session))
     {
         s_active = true;
-        snprintf(s_status_text, sizeof(s_status_text), "Listening...");
+        snprintf(s_status_text, sizeof(s_status_text), "聞き取り中...");
         if (s_callback) s_callback(DictationEventListening, s_status_text);
         return true;
     }
@@ -128,7 +128,7 @@ bool dictation_start(void)
     {
         dictation_session_destroy(s_session);
         s_session = NULL;
-        snprintf(s_status_text, sizeof(s_status_text), "Dictation unavailable");
+        snprintf(s_status_text, sizeof(s_status_text), "音声入力は利用不可");
         if (s_callback) s_callback(DictationEventFailed, s_status_text);
         return false;
     }
@@ -169,10 +169,8 @@ bool dictation_handle_message(DictionaryIterator* iter)
         int idx = idx_t->value->uint8;
         if (idx < MAX_DICTATE_RESULTS)
         {
-            strncpy(s_names[idx], name_t->value->cstring, MAX_DICTATE_NAME_LEN - 1);
-            s_names[idx][MAX_DICTATE_NAME_LEN - 1] = '\0';
-            strncpy(s_dists[idx], dist_t->value->cstring, MAX_DICTATE_DIST_LEN - 1);
-            s_dists[idx][MAX_DICTATE_DIST_LEN - 1] = '\0';
+            utf8_copy(s_names[idx], sizeof(s_names[idx]), name_t->value->cstring);
+            utf8_copy(s_dists[idx], sizeof(s_dists[idx]), dist_t->value->cstring);
             s_received++;
 
             if (s_total > 0 && s_received >= s_total)

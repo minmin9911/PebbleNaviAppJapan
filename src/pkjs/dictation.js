@@ -40,6 +40,7 @@ exports.dictationResults = void 0;
 exports.dictateSearch = dictateSearch;
 var routing_1 = require("./server/routing");
 var helper_1 = require("./helper");
+var japanese_1 = require("./japanese");
 exports.dictationResults = [];
 function formatDistance(meters) {
     var units = (0, helper_1.loadUnits)();
@@ -61,7 +62,7 @@ function sendDictateResult(i) {
     var r = exports.dictationResults[i];
     Pebble.sendAppMessage({
         DICTATE_RESULT_INDEX: i,
-        DICTATE_RESULT_NAME: r.name,
+        DICTATE_RESULT_NAME: (0, japanese_1.truncateUtf8)(r.name, 60),
         DICTATE_RESULT_DISTANCE: r.distance,
     }, function () { return sendDictateResult(i + 1); }, function (err) { return console.error('Dictate result send failed: ' + err.error); });
 }

@@ -1,8 +1,9 @@
-import { asciiNormalize, loadDestinations } from './helper';
+import { loadDestinations } from './helper';
+import { truncateUtf8 } from './japanese';
 
 export function sendDestinationsToWatch(): void {
   const names = loadDestinations().map(function (d) {
-    return asciiNormalize(d.name || d.lat + ',' + d.lng);
+    return truncateUtf8(d.name || d.lat + ',' + d.lng, 60);
   });
 
   function sendNext(i: number) {

@@ -1,6 +1,7 @@
 import { haversine } from './server/routing';
 import { loadUnits } from './helper';
 import { MapHandler } from './map-handler';
+import { truncateUtf8 } from './japanese';
 
 export interface DictationResult {
   lat: number;
@@ -29,7 +30,7 @@ function sendDictateResult(i: number): void {
   Pebble.sendAppMessage(
     {
       DICTATE_RESULT_INDEX: i,
-      DICTATE_RESULT_NAME: r.name,
+      DICTATE_RESULT_NAME: truncateUtf8(r.name, 60),
       DICTATE_RESULT_DISTANCE: r.distance,
     },
     () => sendDictateResult(i + 1),

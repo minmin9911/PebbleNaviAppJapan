@@ -312,11 +312,11 @@
       }
     </style>
     <title>
-      Navigation on your Wrist
+      腕のナビゲーション
     </title>
   </head>
   <body>
-    <h1>Saved Destinations</h1>
+    <h1>保存済みの目的地</h1>
     <ul id="list"></ul>
     <button class="add-btn" onclick="openAddModal()">+</button>
     <div
@@ -324,14 +324,14 @@
       onclick="closeAddModal(event)">
       <div class="add-modal-content" onclick="event.stopPropagation()">
         <span class="add-modal-close" onclick="closeAddModal()">&times;</span>
-        <div class="section-title">Add Destination</div>
-        <input type="text" id="add-name" placeholder="Label (optional)" autocomplete="off" />
+        <div class="section-title">目的地を追加</div>
+        <input type="text" id="add-name" placeholder="名前（任意）" autocomplete="off" />
         <div class="input-wrap">
-          <input type="text" id="add-addr" placeholder="Type address or lat,lng" autocomplete="off" />
+          <input type="text" id="add-addr" placeholder="住所または緯度,経度を入力" autocomplete="off" />
           <ul id="add-suggestions" class="suggestions"></ul>
         </div>
-        <button onclick="addDest()" style="background: #FA4A36; color: #fff">Add Destination</button>
-        <button onclick="saveCurrentPos()" style="margin-top: 8px">Save Current Position</button>
+        <button onclick="addDest()" style="background: #FA4A36; color: #fff">目的地を追加</button>
+        <button onclick="saveCurrentPos()" style="margin-top: 8px">現在地を保存</button>
       </div>
     </div>
     <div
@@ -379,9 +379,9 @@
         <canvas id="preview" style="width: 100%; border-radius: 6px; background: #2a2a2a"></canvas>
       </div>
     </div>
-    <button class="accordion-toggle" onclick="toggleAdvanced()" id="advanced-toggle">Advanced Options</button>
+    <button class="accordion-toggle" onclick="toggleAdvanced()" id="advanced-toggle">詳細設定</button>
     <div class="accordion-content" id="advanced-content">
-      <div class="section-title">Units</div>
+      <div class="section-title">単位</div>
       <div style="display: flex; gap: 8px; margin: 8px 0">
         <label
           style="
@@ -408,7 +408,7 @@
           <input type="radio" name="units" value="imperial" __UNITS_IMPERIAL_CHECKED__ /> mi / ft
         </label>
       </div>
-      <div class="section-title">Telemetry</div>
+      <div class="section-title">利用状況の送信</div>
       <label
         style="
           display: flex;
@@ -421,11 +421,9 @@
           margin: 8px 0;
         "
       >
-        <input type="checkbox" id="telemetry" __TELEMETRY_CHECKED__ /> Send anonymous usage data
-        (logs, errors) to improve the app, no coordinates, destination, names or unique identifier are
-        send (needs restart)
+        <input type="checkbox" id="telemetry" __TELEMETRY_CHECKED__ /> アプリの改善のため、匿名の利用状況（ログ、エラー）を送信します。座標、目的地、名前、固有識別子は送信されません（再起動が必要）
       </label>
-      <div class="section-title">Experimental</div>
+      <div class="section-title">実験的な機能</div>
       <label
         style="
           display: flex;
@@ -438,16 +436,12 @@
           margin: 8px 0;
         "
       >
-        <input type="checkbox" id="experimental" __EXPERIMENTAL_CHECKED__ /> Maximize message size for
-        faster map updates, needs app restart (may be unstable)
+        <input type="checkbox" id="experimental" __EXPERIMENTAL_CHECKED__ /> メッセージサイズを最大化して地図の更新を高速化します。アプリの再起動が必要です（動作が不安定になる場合があります）
         <div class="notice">
-          This option tries to maximize the size of the messages sent to the watch, improving map
-          update speed, but the behavior can lead to the app not updating at all. Sadly the emulator
-          and real hardware behave differently. Please try this option and enable telemetry so I can
-          make sure it works on every Pebble watch, not just my Time 2.
+          時計に送るメッセージのサイズを最大化して地図の更新を高速化しますが、アプリがまったく更新されなくなる場合があります。エミュレーターと実機では動作が異なるため、すべての Pebble で動作を確認できるよう、この設定を試して利用状況の送信を有効にしてください。
         </div>
       </label>
-      <div class="section-title">For Black and White models: Brightness (0-100)</div>
+      <div class="section-title">白黒モデルの明るさ（0〜100）</div>
       <div style="display: flex; align-items: center; gap: 12px; margin: 8px 0; padding: 8px; background: #2a2a2a; border-radius: 6px; box-sizing: border-box;">
         <input
           type="range"
@@ -458,7 +452,7 @@
           oninput="document.getElementById('brightness-val').innerText = this.value"
         />
         <span id="brightness-val" style="min-width: 32px; text-align: right; font-weight: bold; color: #FA4A36;">__BRIGHTNESS_VALUE__</span>
-      </div>      <div class="section-title">Minimum update time (0-300s)</div>
+      </div>      <div class="section-title">最小更新間隔（0〜300秒）</div>
       <div style="display: flex; align-items: center; gap: 12px; margin: 8px 0; padding: 8px; background: #2a2a2a; border-radius: 6px; box-sizing: border-box;">
         <input
                 type="range"
@@ -470,7 +464,7 @@
         />
         <span id="min-update-time-val" style="min-width: 48px; text-align: right; font-weight: bold; color: #FA4A36;">__MIN_UPDATE_TIME__s</span>
       </div>
-      <div class="section-title">Vibration</div>
+      <div class="section-title">振動</div>
       <label
         style="
           display: flex;
@@ -483,9 +477,9 @@
           margin: 8px 0;
         "
       >
-        <input type="checkbox" id="vibration-disabled" __VIBRATION_DISABLED_CHECKED__ /> Disable turn vibration (disabled for car mode)
+        <input type="checkbox" id="vibration-disabled" __VIBRATION_DISABLED_CHECKED__ /> 曲がるときの振動を無効にする（車モードでは無効）
       </label>
-      <div class="section-title">Show dictation</div>
+      <div class="section-title">音声入力の表示</div>
       <label
         style="
           display: flex;
@@ -498,9 +492,9 @@
           margin: 8px 0;
         "
       >
-        <input type="checkbox" id="show-dictation" __SHOW_DICTATION_CHECKED__ /> Show "Dictate" option in destination list
+        <input type="checkbox" id="show-dictation" __SHOW_DICTATION_CHECKED__ /> 目的地一覧に「音声入力」を表示する
       </label>
-      <div class="section-title">Show destination hint</div>
+      <div class="section-title">目的地の案内表示</div>
       <label
         style="
           display: flex;
@@ -513,31 +507,31 @@
           margin: 8px 0;
         "
       >
-        <input type="checkbox" id="show-dest-hint" __SHOW_DEST_HINT_CHECKED__ /> Show "Select Destination" / "Add Destination" hints when no route is active
+        <input type="checkbox" id="show-dest-hint" __SHOW_DEST_HINT_CHECKED__ /> ルートがないときに「目的地を選択」／「目的地を追加」の案内を表示する
       </label>
-      <div class="section-title">Navigation Info Font Size</div>
+      <div class="section-title">ナビゲーション情報の文字サイズ</div>
       <div style="display: flex; gap: 8px; margin: 8px 0">
         <label style="flex:1;text-align:center;padding:8px;background:#2a2a2a;border-radius:6px;cursor:pointer;">
-          <input type="radio" name="nav_info_line2_size" value="small" __NAV_INFO_LINE2_SIZE_SMALL_CHECKED__ /> Small
+          <input type="radio" name="nav_info_line2_size" value="small" __NAV_INFO_LINE2_SIZE_SMALL_CHECKED__ /> 小
         </label>
         <label style="flex:1;text-align:center;padding:8px;background:#2a2a2a;border-radius:6px;cursor:pointer;">
-          <input type="radio" name="nav_info_line2_size" value="middle" __NAV_INFO_LINE2_SIZE_MIDDLE_CHECKED__ /> Middle
+          <input type="radio" name="nav_info_line2_size" value="middle" __NAV_INFO_LINE2_SIZE_MIDDLE_CHECKED__ /> 中
         </label>
         <label style="flex:1;text-align:center;padding:8px;background:#2a2a2a;border-radius:6px;cursor:pointer;">
-          <input type="radio" name="nav_info_line2_size" value="big" __NAV_INFO_LINE2_SIZE_BIG_CHECKED__ /> Big
+          <input type="radio" name="nav_info_line2_size" value="big" __NAV_INFO_LINE2_SIZE_BIG_CHECKED__ /> 大
         </label>
       </div>
-      <div class="notice">Note: With Middle or Big selected, the street name will be hidden and only the turn modifier will be shown.</div>
+      <div class="notice">注：中または大を選択すると、道路名は表示されず、曲がる方向のみが表示されます。</div>
     </div>
-    <button onclick="saveAndClose()">Save & Close</button>
-    <div class="section-title">Attributions</div>
+    <button onclick="saveAndClose()">保存して閉じる</button>
+    <div class="section-title">クレジット</div>
     <div class="notice">
       &copy;
       <a href="https://www.openstreetmap.org/copyright" target="_blank"
-        >OpenStreetMap contributors</a
-      >. Map data licensed under the Open Database License (ODbL). Routing by
-      <a href="http://project-osrm.org/" target="_blank">OSRM</a>. Geocoding by
-      <a href="https://photon.komoot.io" target="_blank">Photon</a> (Komoot).
+        >OpenStreetMap の貢献者</a
+      >。地図データは Open Database License（ODbL）で提供されています。ルート検索：
+      <a href="http://project-osrm.org/" target="_blank">OSRM</a>。住所検索：
+      <a href="https://photon.komoot.io" target="_blank">Photon</a> （Komoot）。
     </div>
     <script>
       var dests = __DESTINATIONS__;
@@ -550,11 +544,11 @@
       function render() {
           var l = document.getElementById("list");
           if (dests.length === 0) {
-              l.innerHTML = "<li class='empty'>No saved destinations</li>";
+              l.innerHTML = "<li class='empty'>保存済みの目的地はありません</li>";
               return
           }
           l.innerHTML = dests.map(function (d, i) {
-              return "<li class='dest'><span class='dest-name'>" + (d.name || d.lat + "," + d.lng) + "</span><button class='prev-btn' onclick='preview(" + i + ")'>Preview</button><button class='del-btn' onclick='remove(" + i + ")'>X</button></li>"
+              return "<li class='dest'><span class='dest-name'>" + (d.name || d.lat + "," + d.lng) + "</span><button class='prev-btn' onclick='preview(" + i + ")'>プレビュー</button><button class='del-btn' onclick='remove(" + i + ")'>X</button></li>"
           }).join("");
       }
 
@@ -577,7 +571,7 @@
           clearTimeout(_timer);
           var v = this.value.trim();
           var sug = document.getElementById("add-suggestions");
-          if (v.length < 3 || /^-?\d/.test(v)) {
+          if (v.length < (/[^\x00-\x7f]/.test(v) ? 1 : 3) || /^-?\d/.test(v)) {
               sug.style.display = "none";
               return
           }
@@ -659,7 +653,7 @@
                       document.getElementById("add-name").value = "";
                       render()
                   } else {
-                      alert("Not found")
+                      alert("見つかりませんでした")
                   }
               }
           };
@@ -694,11 +688,11 @@
       function saveCurrentPos() {
           var nm = document.getElementById("add-name").value.trim();
           if (!nm) {
-              alert("Name is required");
+              alert("名前を入力してください");
               return
           }
           if (!_hasUserPos) {
-              alert("Current location not available");
+              alert("現在地を取得できません");
               return
           }
           dests.push({lat: _userLat, lng: _userLng, name: nm});
@@ -749,7 +743,7 @@
         cx.fillStyle = "#FA4A36";
         cx.font = "12px sans-serif";
         cx.textAlign = "center";
-        cx.fillText("Loading route...", cw / 2, ch / 2);
+        cx.fillText("ルートを読み込み中...", cw / 2, ch / 2);
         cx.textAlign = "start";
         var origin = _hasUserPos ? {lat: _userLat, lng: _userLng} : null;
         var url = _routingServers[_routeMode] || _routingServers.walking;
@@ -763,7 +757,7 @@
           if (!rData || rData.code !== "Ok" || !rData.routes || !rData.routes.length) {
             cx.fillStyle = "#FA4A36";
             cx.font = "12px sans-serif";
-            cx.fillText("Route not found", 10, 20);
+            cx.fillText("ルートが見つかりませんでした", 10, 20);
             return
           }
           var route = rData.routes[0];
@@ -862,12 +856,12 @@
             var dist = route.distance;
             var dur = route.duration;
             var distStr = dist >= 1000 ? (dist / 1000).toFixed(1) + " km" : Math.round(dist) + " m";
-            var durStr = dur >= 60 ? Math.round(dur / 60) + " min" : Math.round(dur) + " sec";
+            var durStr = dur >= 60 ? Math.round(dur / 60) + "分" : Math.round(dur) + "秒";
             cx.fillStyle = "rgba(0,0,0,0.7)";
             cx.fillRect(8, ch - 30, 200, 22);
             cx.fillStyle = "#fff";
             cx.font = "12px sans-serif";
-            cx.fillText(distStr + " \u2022 " + durStr + " \u2022 " + _routeMode.charAt(0).toUpperCase() + _routeMode.slice(1), 14, ch - 14)
+            cx.fillText(distStr + " \u2022 " + durStr + " \u2022 " + ({walking: "徒歩", cycling: "自転車", driving: "車"}[_routeMode] || _routeMode), 14, ch - 14)
           })
         });
       }
