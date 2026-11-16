@@ -8,8 +8,6 @@ var destionations_1 = require("./destionations");
 var dictation_1 = require("./dictation");
 var map_handler_1 = require("./map-handler");
 var test_data_1 = require("./test-data");
-var telemetry_1 = require("./telemetry");
-(0, telemetry_1.initTelemetry)();
 console.log('JS App Started');
 var destroyApp = new rxjs_1.Subject();
 var location = new rxjs_1.Subject();
@@ -113,7 +111,6 @@ var mapHandler;
                 NAV_INFO_LINE2_SIZE: (0, helper_1.navInfoLine2SizeToInt)((0, helper_1.loadNavInfoLine2Size)()),
             }, function () { }, function (err) { return console.error('SHOW_DICTATION send failed: ' + err.error); });
         }
-        (0, telemetry_1.flushTelemetry)();
     }
     catch (e) {
         console.error(e);
@@ -131,7 +128,6 @@ var mapHandler;
     .subscribe(function () {
     try {
         console.log('PebbleKit JS ready! Setting up new session.');
-        (0, telemetry_1.setWatchInfo)(Pebble.getActiveWatchInfo());
         mapHandler = new map_handler_1.MapHandler(destroyApp);
         // Sync saved settings to watch on connect
         Pebble.sendAppMessage({
