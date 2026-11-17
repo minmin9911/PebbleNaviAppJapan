@@ -13,6 +13,16 @@ var destroyApp = new rxjs_1.Subject();
 var location = new rxjs_1.Subject();
 var navigationWatcher;
 var mapHandler;
+var PENDING_ROUTE_KEY = 'pending_temporary_destination';
+var pendingTemporaryDestination;
+try {
+    var pending = localStorage.getItem(PENDING_ROUTE_KEY);
+    if (pending)
+        pendingTemporaryDestination = JSON.parse(pending);
+}
+catch (e) {
+    console.error('Pending route parse error:', e);
+}
 // --- Persistent event listeners (registered at module load time, before 'ready') ---
 (0, rxjs_1.fromEvent)(Pebble, 'appmessage')
     .pipe((0, rxjs_1.map)(function (event) { return event.payload; }))
@@ -104,8 +114,19 @@ var mapHandler;
     console.log('webviewclosed event');
     try {
         if (e.response) {
-            (0, settings_1.saveSettings)(e.response);
+            var temporaryDestination = (0, settings_1.saveSettings)(e.response);
             mapHandler === null || mapHandler === void 0 ? void 0 : mapHandler.onSettingsChanged();
+            if (temporaryDestination) {
+                if (mapHandler && mapHandler.getCurrentPosition()) {
+                    pendingTemporaryDestination = undefined;
+                    localStorage.removeItem(PENDING_ROUTE_KEY);
+                    mapHandler.selectRoute(temporaryDestination);
+                }
+                else {
+                    pendingTemporaryDestination = temporaryDestination;
+                    localStorage.setItem(PENDING_ROUTE_KEY, JSON.stringify(temporaryDestination));
+                }
+            }
             Pebble.sendAppMessage({
                 SHOW_DICTATION: (0, helper_1.loadShowDictation)() ? 1 : 0,
                 NAV_INFO_LINE2_SIZE: (0, helper_1.navInfoLine2SizeToInt)((0, helper_1.loadNavInfoLine2Size)()),
@@ -141,6 +162,11 @@ var mapHandler;
                 if (test_data_1.ENABLE_LOGS)
                     console.log('geolocation event');
                 mapHandler === null || mapHandler === void 0 ? void 0 : mapHandler.updatePosition(pos);
+                if (mapHandler && pendingTemporaryDestination) {
+                    mapHandler.selectRoute(pendingTemporaryDestination);
+                    pendingTemporaryDestination = undefined;
+                    localStorage.removeItem(PENDING_ROUTE_KEY);
+                }
             },
             error: function (err) { return console.error('Location subscription error:', err); },
         });

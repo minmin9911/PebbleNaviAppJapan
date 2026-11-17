@@ -37,7 +37,8 @@
       "DICTATE_SELECT_INDEX",
       "SHOW_DICTATION",
       "VIBRATE_PATTERN",
-      "NAV_INFO_LINE2_SIZE"
+      "NAV_INFO_LINE2_SIZE",
+      "NAV_MANEUVER"
     ],
     "projectType": "native",
     "resources": {

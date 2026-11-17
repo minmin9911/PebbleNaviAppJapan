@@ -20,6 +20,56 @@ static Layer* s_map_layer;
 static GBitmap* s_bitmap;
 static uint8_t* s_bitmap_data;
 static char s_time_text[6];
+static uint32_t s_maneuver;
+
+static void draw_maneuver(GContext* ctx)
+{
+    uint8_t direction = s_maneuver & 7;
+    if (!direction) return;
+#if defined(PBL_PLATFORM_GABBRO)
+    const int x = 30, y = 64;
+#elif defined(PBL_PLATFORM_CHALK)
+    const int x = 18, y = 48;
+#else
+    const int x = 2, y = 22;
+#endif
+    graphics_context_set_fill_color(ctx, PBL_IF_COLOR_ELSE(GColorIslamicGreen, GColorBlack));
+    graphics_fill_rect(ctx, GRect(x, y, 54, 62), 4, GCornersAll);
+    graphics_context_set_stroke_color(ctx, GColorWhite);
+    graphics_context_set_stroke_width(ctx, 5);
+    if (direction == 1 || direction == 2) {
+        int end = direction == 1 ? x + 11 : x + 43;
+        int tip = direction == 1 ? 1 : -1;
+        graphics_draw_line(ctx, GPoint(x + 27, y + 30), GPoint(x + 27, y + 16));
+        graphics_draw_line(ctx, GPoint(x + 27, y + 16), GPoint(end, y + 16));
+        graphics_draw_line(ctx, GPoint(end, y + 16), GPoint(end + tip * 8, y + 9));
+        graphics_draw_line(ctx, GPoint(end, y + 16), GPoint(end + tip * 8, y + 23));
+    } else if (direction == 3 || direction == 4 || direction == 5) {
+        int end = direction == 4 ? x + 16 : direction == 5 ? x + 38 : x + 27;
+        graphics_draw_line(ctx, GPoint(x + 27, y + 31), GPoint(end, y + 10));
+        graphics_draw_line(ctx, GPoint(end, y + 10), GPoint(end - 7, y + 16));
+        graphics_draw_line(ctx, GPoint(end, y + 10), GPoint(end + 7, y + 16));
+    } else if (direction == 6) {
+        graphics_draw_line(ctx, GPoint(x + 37, y + 30), GPoint(x + 37, y + 12));
+        graphics_draw_line(ctx, GPoint(x + 37, y + 12), GPoint(x + 17, y + 12));
+        graphics_draw_line(ctx, GPoint(x + 17, y + 12), GPoint(x + 17, y + 28));
+        graphics_draw_line(ctx, GPoint(x + 17, y + 28), GPoint(x + 10, y + 21));
+        graphics_draw_line(ctx, GPoint(x + 17, y + 28), GPoint(x + 24, y + 21));
+    }
+    uint32_t metres = s_maneuver >> 4;
+    char distance[16];
+    if (s_maneuver & 8) {
+        uint32_t feet = (metres * 328UL + 50) / 100;
+        if (feet >= 5280) snprintf(distance, sizeof(distance), "%lu.%lu mi", (unsigned long)(feet / 5280), (unsigned long)((feet % 5280) * 10 / 5280));
+        else snprintf(distance, sizeof(distance), "%lu ft", (unsigned long)feet);
+    } else if (metres >= 1000) {
+        snprintf(distance, sizeof(distance), "%lu.%lu km", (unsigned long)(metres / 1000), (unsigned long)((metres % 1000) / 100));
+    } else {
+        snprintf(distance, sizeof(distance), "%lu m", (unsigned long)metres);
+    }
+    graphics_context_set_text_color(ctx, GColorWhite);
+    graphics_draw_text(ctx, distance, fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD), GRect(x, y + 35, 54, 23), GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
+}
 static int s_chunks_received = 0;
 static int s_decompressed_offset = 0;
 static int s_hxl_state = 0;
@@ -184,6 +234,7 @@ static void map_update_proc(Layer* layer, GContext* ctx)
     graphics_context_set_text_color(ctx, GColorWhite);
     graphics_draw_text(ctx, "*", fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD), GRect(gear_rect.origin.x, gear_rect.origin.y, gear_rect.size.w, gear_rect.size.h), GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
 #endif
+    draw_maneuver(ctx);
 }
 
 static void init_default_palette(void)
@@ -409,6 +460,11 @@ void navigation_destroy_map_layer(void)
 
 bool navigation_handle_message(DictionaryIterator* iter)
 {
+    Tuple* maneuver = dict_find(iter, MESSAGE_KEY_NAV_MANEUVER);
+    if (maneuver) {
+        s_maneuver = maneuver->value->uint32;
+        if (s_map_layer) layer_mark_dirty(s_map_layer);
+    }
     Tuple* idx = dict_find(iter, MESSAGE_KEY_IMAGE_CHUNK_INDEX);
     Tuple* total = dict_find(iter, MESSAGE_KEY_IMAGE_CHUNKS_TOTAL);
     Tuple* data = dict_find(iter, MESSAGE_KEY_IMAGE_CHUNK_DATA);

@@ -1,5 +1,7 @@
 import type { Destination } from './index';
 import {
+  loadSearchBoth,
+  saveSearchBoth,
   loadDestinations,
   loadUnits,
   saveDestinations,
@@ -34,6 +36,7 @@ export function buildSettings(userLat?: number, userLng?: number): string {
   const navInfoLine2Size = loadNavInfoLine2Size();
 
   let html = SETTINGS_HTML;
+  html = html.replace('__SEARCH_BOTH_CHECKED__', loadSearchBoth() ? ' checked' : '');
   html = html.replace('__DESTINATIONS__', JSON.stringify(destinations));
   html = html.replace('__UNITS_METRIC_CHECKED__', units === 'metric' ? ' checked' : '');
   html = html.replace('__UNITS_IMPERIAL_CHECKED__', units === 'imperial' ? ' checked' : '');
@@ -53,9 +56,10 @@ export function buildSettings(userLat?: number, userLng?: number): string {
   return html;
 }
 
-export function saveSettings(response: string): Destination[] {
+export function saveSettings(response: string): Destination | undefined {
   try {
     const data = JSON.parse(decodeURIComponent(response));
+    if (typeof data.search_both === 'boolean') saveSearchBoth(data.search_both);
     if (data.destinations) {
       saveDestinations(data.destinations);
     }
@@ -83,8 +87,12 @@ export function saveSettings(response: string): Destination[] {
     if (data.nav_info_line2_size !== undefined) {
       saveNavInfoLine2Size(data.nav_info_line2_size);
     }
+    const d = data.temporary_destination;
+    if (d && typeof d.lat === 'number' && typeof d.lng === 'number' && isFinite(d.lat) && isFinite(d.lng) && Math.abs(d.lat) <= 90 && Math.abs(d.lng) <= 180) {
+      return { lat: d.lat, lng: d.lng, name: typeof d.name === 'string' ? d.name : undefined };
+    }
   } catch (err) {
     console.log('Config parse error: ' + err);
   }
-  return [];
+  return undefined;
 }

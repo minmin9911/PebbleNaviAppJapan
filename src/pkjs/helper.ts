@@ -13,6 +13,14 @@ const MINIMUM_UPDATE_TIME_KEY = 'minimum_update_time';
 const VIBRATION_DISABLED_KEY = 'vibration_disabled';
 const NAV_INFO_LINE2_SIZE_KEY = 'nav_info_line2_size';
 
+export function loadSearchBoth(): boolean {
+  return localStorage.getItem('search_both') === 'true';
+}
+
+export function saveSearchBoth(enabled: boolean): void {
+  localStorage.setItem('search_both', enabled ? 'true' : 'false');
+}
+
 export interface NavSettings {
   zoom: number;
   mode: string;

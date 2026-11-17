@@ -116,7 +116,7 @@ var MapHandler = /** @class */ (function () {
                     console.log('Off route by ' + Math.round(d) + 'm, recalculating');
                     _this.existingRoute = undefined;
                     state.origin = state.currentPos;
-                    Pebble.sendAppMessage({ NAV_INFO_LINE1: '経路を再検索中', NAV_INFO_LINE2: '', ROUTE_ACTIVE: 0 }, function () { }, function (err) { return console.error('Recalculating send failed: ' + err.error); });
+                    Pebble.sendAppMessage({ NAV_INFO_LINE1: '経路を再検索中', NAV_INFO_LINE2: '', ROUTE_ACTIVE: 0, NAV_MANEUVER: 0 }, function () { }, function (err) { return console.error('Recalculating send failed: ' + err.error); });
                 }
             }
         }), (0, rxjs_1.switchMap)(function (state) {
@@ -179,6 +179,7 @@ var MapHandler = /** @class */ (function () {
     MapHandler.prototype.selectRoute = function (destination) {
         if (test_data_1.ENABLE_LOGS)
             console.info('selectRoute');
+        this.clearManeuver();
         this.lastVibrateStepKey = '';
         this.existingRoute = undefined;
         var state = this.mapState.value;
@@ -194,6 +195,7 @@ var MapHandler = /** @class */ (function () {
     MapHandler.prototype.resetRoute = function () {
         if (test_data_1.ENABLE_LOGS)
             console.info('resetRoute');
+        this.clearManeuver();
         this.lastVibrateStepKey = '';
         this.existingRoute = undefined;
         this.mapState.next(__assign(__assign({}, this.mapState.value), { dest: undefined, origin: undefined }));
@@ -202,6 +204,7 @@ var MapHandler = /** @class */ (function () {
         console.log('setMode', mode);
         var name = ROUTE_MODE_NAMES[mode];
         if (name) {
+            this.clearManeuver();
             this.existingRoute = undefined;
             this.mapState.next(__assign(__assign({}, this.mapState.value), { mode: name }));
             var s = this.mapState.value;
@@ -223,6 +226,11 @@ var MapHandler = /** @class */ (function () {
         newZoom = Math.max(1, Math.min(18, newZoom));
         this.mapState.next(__assign(__assign({}, state), { zoom: newZoom }));
         (0, helper_1.saveSettings)({ zoom: newZoom, mode: state.mode, rotationMode: this.rotationMode });
+    };
+    MapHandler.prototype.clearManeuver = function () {
+        Pebble.sendAppMessage({ NAV_MANEUVER: 0 }, function () { }, function (err) {
+            return console.error('Clear maneuver failed: ' + err.error);
+        });
     };
     MapHandler.prototype.canRecalc = function () {
         var now = Date.now();
@@ -313,6 +321,7 @@ var MapHandler = /** @class */ (function () {
     MapHandler.prototype.sendRouteToWatch = function (output, currentPos) {
         var dict = {};
         var units = (0, helper_1.loadUnits)();
+        dict.NAV_MANEUVER = 0;
         if (!output.route) {
             if ((0, helper_1.loadShowDestinationHint)()) {
                 dict.NAV_INFO_LINE1 = '目的地を選択';
@@ -353,6 +362,17 @@ var MapHandler = /** @class */ (function () {
             dict.ROUTE_ACTIVE = 1;
             // Navigation Info 1st Line
             var ns = output.nextStep;
+            if (ns && isFinite(ns.remainingDist) && ns.remainingDist > 0) {
+                var directions = {
+                    left: 1, 'sharp left': 1, right: 2, 'sharp right': 2,
+                    straight: 3, 'slight left': 4, 'slight right': 5, uturn: 6,
+                };
+                var direction = directions[ns.step.modifier || ''] || 0;
+                if (direction) {
+                    var distance = Math.min(1000000, Math.round(ns.remainingDist));
+                    dict.NAV_MANEUVER = distance * 16 + (units === 'imperial' ? 8 : 0) + direction;
+                }
+            }
             if (ns && Math.round(ns.remainingDist) > 0) {
                 var stepDist = units === 'imperial'
                     ? "".concat(Math.round(ns.remainingDist / 0.3048), " ft")

@@ -1,5 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.loadSearchBoth = loadSearchBoth;
+exports.saveSearchBoth = saveSearchBoth;
 exports.loadSettings = loadSettings;
 exports.saveSettings = saveSettings;
 exports.loadUnits = loadUnits;
@@ -39,6 +41,12 @@ var SHOW_DICTATION_KEY = 'show_dictation';
 var MINIMUM_UPDATE_TIME_KEY = 'minimum_update_time';
 var VIBRATION_DISABLED_KEY = 'vibration_disabled';
 var NAV_INFO_LINE2_SIZE_KEY = 'nav_info_line2_size';
+function loadSearchBoth() {
+    return localStorage.getItem('search_both') === 'true';
+}
+function saveSearchBoth(enabled) {
+    localStorage.setItem('search_both', enabled ? 'true' : 'false');
+}
 function loadSettings() {
     try {
         var saved = localStorage.getItem(SETTINGS_KEY);

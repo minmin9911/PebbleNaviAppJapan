@@ -15,6 +15,7 @@ function buildSettings(userLat, userLng) {
     var minUpdateTime = (0, helper_1.loadMinimumUpdateTime)();
     var navInfoLine2Size = (0, helper_1.loadNavInfoLine2Size)();
     var html = settings_template_1.SETTINGS_HTML;
+    html = html.replace('__SEARCH_BOTH_CHECKED__', (0, helper_1.loadSearchBoth)() ? ' checked' : '');
     html = html.replace('__DESTINATIONS__', JSON.stringify(destinations));
     html = html.replace('__UNITS_METRIC_CHECKED__', units === 'metric' ? ' checked' : '');
     html = html.replace('__UNITS_IMPERIAL_CHECKED__', units === 'imperial' ? ' checked' : '');
@@ -36,6 +37,8 @@ function buildSettings(userLat, userLng) {
 function saveSettings(response) {
     try {
         var data = JSON.parse(decodeURIComponent(response));
+        if (typeof data.search_both === 'boolean')
+            (0, helper_1.saveSearchBoth)(data.search_both);
         if (data.destinations) {
             (0, helper_1.saveDestinations)(data.destinations);
         }
@@ -63,9 +66,13 @@ function saveSettings(response) {
         if (data.nav_info_line2_size !== undefined) {
             (0, helper_1.saveNavInfoLine2Size)(data.nav_info_line2_size);
         }
+        var d = data.temporary_destination;
+        if (d && typeof d.lat === 'number' && typeof d.lng === 'number' && isFinite(d.lat) && isFinite(d.lng) && Math.abs(d.lat) <= 90 && Math.abs(d.lng) <= 180) {
+            return { lat: d.lat, lng: d.lng, name: typeof d.name === 'string' ? d.name : undefined };
+        }
     }
     catch (err) {
         console.log('Config parse error: ' + err);
     }
-    return [];
+    return undefined;
 }

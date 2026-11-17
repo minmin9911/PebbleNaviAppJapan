@@ -20,6 +20,12 @@ const location = new Subject<GeolocationPosition>();
 
 let navigationWatcher: number | undefined;
 let mapHandler: MapHandler | undefined;
+const PENDING_ROUTE_KEY = 'pending_temporary_destination';
+let pendingTemporaryDestination: Destination | undefined;
+try {
+  const pending = localStorage.getItem(PENDING_ROUTE_KEY);
+  if (pending) pendingTemporaryDestination = JSON.parse(pending);
+} catch (e) { console.error('Pending route parse error:', e); }
 
 // --- Persistent event listeners (registered at module load time, before 'ready') ---
 
@@ -125,8 +131,18 @@ fromEvent(Pebble, 'webviewclosed').subscribe((e) => {
   console.log('webviewclosed event');
   try {
     if (e.response) {
-      saveSettings(e.response);
+      const temporaryDestination = saveSettings(e.response);
       mapHandler?.onSettingsChanged();
+      if (temporaryDestination) {
+        if (mapHandler && mapHandler.getCurrentPosition()) {
+          pendingTemporaryDestination = undefined;
+          localStorage.removeItem(PENDING_ROUTE_KEY);
+          mapHandler.selectRoute(temporaryDestination);
+        } else {
+          pendingTemporaryDestination = temporaryDestination;
+          localStorage.setItem(PENDING_ROUTE_KEY, JSON.stringify(temporaryDestination));
+        }
+      }
       Pebble.sendAppMessage(
         {
           SHOW_DICTATION: loadShowDictation() ? 1 : 0,
@@ -175,6 +191,11 @@ fromEvent(Pebble, 'ready')
         next: (pos: GeolocationPosition) => {
           if (ENABLE_LOGS) console.log('geolocation event');
           mapHandler?.updatePosition(pos);
+          if (mapHandler && pendingTemporaryDestination) {
+            mapHandler.selectRoute(pendingTemporaryDestination);
+            pendingTemporaryDestination = undefined;
+            localStorage.removeItem(PENDING_ROUTE_KEY);
+          }
         },
         error: (err) => console.error('Location subscription error:', err),
       });

@@ -316,7 +316,15 @@
     </title>
   </head>
   <body>
-    <h1>保存済みの目的地</h1>
+    <h1>目的地を検索して案内</h1>
+    <div class="input-wrap">
+      <input type="text" id="route-addr" placeholder="場所や住所を入力" autocomplete="off" />
+      <ul id="route-suggestions" class="suggestions"></ul>
+    </div>
+    <button onclick="searchPhotonManually('route-addr')">Photonでも探す</button>
+    <div id="route-selected" style="margin: 8px 0"></div>
+    <button onclick="startTemporaryRoute()">選択した地点へ案内開始</button>
+    <h1 style="margin-top: 24px">保存済みの目的地</h1>
     <ul id="list"></ul>
     <button class="add-btn" onclick="openAddModal()">+</button>
     <div
@@ -330,6 +338,7 @@
           <input type="text" id="add-addr" placeholder="住所または緯度,経度を入力" autocomplete="off" />
           <ul id="add-suggestions" class="suggestions"></ul>
         </div>
+        <button onclick="searchPhotonManually('add-addr')">Photonでも探す</button>
         <button onclick="addDest()" style="background: #FA4A36; color: #fff">目的地を追加</button>
         <button onclick="saveCurrentPos()" style="margin-top: 8px">現在地を保存</button>
       </div>
@@ -381,6 +390,9 @@
     </div>
     <button class="accordion-toggle" onclick="toggleAdvanced()" id="advanced-toggle">詳細設定</button>
     <div class="accordion-content" id="advanced-content">
+      <div class="section-title">地点検索</div>
+      <label><input type="checkbox" id="search-both" __SEARCH_BOTH_CHECKED__ /> Photon の結果も常に表示する</label>
+      <div class="notice">通常は OpenPOI で検索し、結果がない場合に Photon を使用します。</div>
       <div class="section-title">単位</div>
       <div style="display: flex; gap: 8px; margin: 8px 0">
         <label
@@ -517,7 +529,7 @@
         >OpenStreetMap の貢献者</a
       >。地図データは Open Database License（ODbL）で提供されています。ルート検索：
       <a href="http://project-osrm.org/" target="_blank">OSRM</a>。住所検索：
-      <a href="https://photon.komoot.io" target="_blank">Photon</a> （Komoot）。
+      <a href="https://openpoiapi.com/attribution.html" target="_blank">OpenPOI API</a>、<a href="https://photon.komoot.io" target="_blank">Photon</a> （Komoot）。
     </div>
     <script>
       var dests = __DESTINATIONS__;
@@ -552,54 +564,87 @@
           document.getElementById("add-modal").classList.add("open")
       }
 
-      var _timer = null;
-      document.getElementById("add-addr").addEventListener("input", function () {
-          clearTimeout(_timer);
-          var v = this.value.trim();
-          var sug = document.getElementById("add-suggestions");
-          if (v.length < (/[^\x00-\x7f]/.test(v) ? 1 : 3) || /^-?\d/.test(v)) {
-              sug.style.display = "none";
-              return
+      var _searchStates = {};
+      var _temporaryDestination = null;
+      function requestJson(url, callback) {
+          var xhr = new XMLHttpRequest();
+          var done = false;
+          function finish(err, data) { if (!done) { done = true; callback(err, data); } }
+          xhr.open("GET", url, true);
+          xhr.timeout = 10000;
+          xhr.onload = function () {
+              if (xhr.status < 200 || xhr.status >= 300) return finish(true);
+              try { finish(false, JSON.parse(xhr.responseText)); } catch (e) { finish(true); }
+          };
+          xhr.onerror = xhr.ontimeout = function () { finish(true); };
+          xhr.send();
+      }
+      function searchPlaces(query, callback, photonOnly) {
+          if (!photonOnly && !_hasUserPos && query.length <= 2) return callback(true, []);
+          var center = _hasUserPos ? "&center=" + _userLng + "," + _userLat : "";
+          var both = document.getElementById("search-both").checked;
+          function onOpenPoi(err, data) {
+              var openPoiFailed = !photonOnly && (err || !data || !Array.isArray(data.suggestions));
+              if (photonOnly || openPoiFailed) data = {suggestions: []};
+              var places = data.suggestions.filter(function (p) { return p.name && typeof p.lat === "number" && typeof p.lng === "number" && isFinite(p.lat) && isFinite(p.lng) && Math.abs(p.lat) <= 90 && Math.abs(p.lng) <= 180; }).map(function (p) {
+                  return {name: p.name, lat: p.lat, lng: p.lng, label: p.name + (p.address ? " — " + p.address : "") + " [OpenPOI" + (p.category ? " / " + p.category : "") + "]", licenses: p.licenses, attributions: p.attributions};
+              });
+              if (places.length && !both) return callback(false, places);
+              requestJson("https://photon.komoot.io/api/?q=" + encodeURIComponent(query) + "&limit=7" + (_hasUserPos ? "&lat=" + _userLat + "&lon=" + _userLng : ""), function (photonErr, photon) {
+                  if (photonErr || !photon || !Array.isArray(photon.features)) return callback(!places.length, places);
+                  photon.features.forEach(function (f) {
+                      var p = f.properties || {}, c = f.geometry && f.geometry.coordinates;
+                      if (!p.name || !c || typeof c[0] !== "number" || typeof c[1] !== "number" || !isFinite(c[0]) || !isFinite(c[1]) || Math.abs(c[0]) > 180 || Math.abs(c[1]) > 90) return;
+                      if (places.some(function (existing) { return existing.name === p.name; })) return;
+                      places.push({name: p.name, lat: c[1], lng: c[0], label: p.name + (p.city ? ", " + p.city : "") + (p.country ? ", " + p.country : "") + " [Photon" + (p.osm_value ? " / " + p.osm_value : "") + "]"});
+                  });
+                  callback(false, places);
+              });
           }
-          _timer = setTimeout(function () {
-              var xhr = new XMLHttpRequest();
-              xhr.open("GET", "https://photon.komoot.io/api/?q=" + encodeURIComponent(v) + "&limit=7", true);
-              xhr.onload = function () {
-                  if (xhr.status >= 200 && xhr.status < 300) {
-                      var data = JSON.parse(xhr.responseText);
-                      if (data.features && data.features.length) {
-                          sug.innerHTML = data.features.map(function (f, i) {
-                              var p = f.properties;
-                              var label = p.name + (p.city ? ", " + p.city : "") + (p.country ? ", " + p.country : "");
-                              return "<li onclick='pickSuggestion(" + i + ")'>" + label + "</li>"
-                          }).join("");
-                          window._sugs = data.features;
-                          sug.style.display = "block"
-                      } else {
-                          sug.style.display = "none"
-                      }
-                  }
-              };
-              xhr.send()
-          }, 300)
+          if (photonOnly) onOpenPoi(false, null);
+          else requestJson("https://api.openpoiapi.com/v1/suggest?q=" + encodeURIComponent(query) + "&limit=20" + center, onOpenPoi);
+      }
+      function setupSearch(inputId, suggestionsId, selected) {
+          var input = document.getElementById(inputId), sug = document.getElementById(suggestionsId);
+          var state = _searchStates[inputId] = {version: 0, timer: null};
+          function runSearch(photonOnly) {
+              var version = ++state.version, v = input.value.trim();
+              clearTimeout(state.timer); sug.style.display = "none"; selected(null);
+              if (v.length < (/[^\x00-\x7f]/.test(v) ? 1 : 3) || /^-?\d/.test(v)) return;
+              state.timer = setTimeout(function () {
+                  searchPlaces(v, function (err, places) {
+                      if (version !== state.version || input.value.trim() !== v) return;
+                      sug.textContent = "";
+                      if (err || !places.length) {
+                          var empty = document.createElement("li"); empty.textContent = err ? (!photonOnly && !_hasUserPos && v.length <= 2 ? "現在地がない場合は3文字以上入力してください" : "検索できませんでした。Photonでも探せます") : "見つかりませんでした"; sug.appendChild(empty);
+                      } else places.forEach(function (place) {
+                          var li = document.createElement("li"); li.textContent = place.label;
+                          li.onmousedown = function (e) { e.preventDefault(); };
+                          li.onclick = function () { ++state.version; sug.style.display = "none"; selected(place); };
+                          sug.appendChild(li);
+                      });
+                      sug.style.display = "block";
+                  }, photonOnly);
+              }, 300);
+          }
+          state.run = runSearch;
+          input.addEventListener("input", function () { runSearch(false); });
+          input.addEventListener("blur", function () { setTimeout(function () { sug.style.display = "none"; }, 200); });
+      }
+      function searchPhotonManually(inputId) { _searchStates[inputId].run(true); }
+      setupSearch("add-addr", "add-suggestions", function (place) {
+          if (!place) return;
+          var nm = document.getElementById("add-name").value.trim() || place.name;
+          dests.push({lat: place.lat, lng: place.lng, name: nm, licenses: place.licenses, attributions: place.attributions});
+          document.getElementById("add-addr").value = ""; document.getElementById("add-name").value = ""; render();
       });
-      document.getElementById("add-addr").addEventListener("blur", function () {
-          setTimeout(function () {
-              document.getElementById("add-suggestions").style.display = "none"
-          }, 200)
+      setupSearch("route-addr", "route-suggestions", function (place) {
+          _temporaryDestination = place;
+          document.getElementById("route-selected").textContent = place ? "選択中: " + place.label : "";
       });
-
-      function pickSuggestion(i) {
-          var f = window._sugs[i];
-          if (!f) return;
-          var c = f.geometry.coordinates;
-          var nm = document.getElementById("add-name").value.trim() || f.properties.name;
-          dests.push({lat: c[1], lng: c[0], name: nm});
-          document.getElementById("add-addr").value = "";
-          document.getElementById("add-name").value = "";
-          document.getElementById("add-suggestions").style.display = "none";
-          window._sugs = null;
-          render()
+      function startTemporaryRoute() {
+          if (!_temporaryDestination) { alert("候補から目的地を選択してください"); return; }
+          if (confirm(_temporaryDestination.label + " への案内を開始しますか？")) saveAndClose(_temporaryDestination);
       }
 
       function toNum(s) {
@@ -627,26 +672,17 @@
               render();
               return
           }
-          var xhr = new XMLHttpRequest();
-          xhr.open("GET", "https://photon.komoot.io/api/?q=" + encodeURIComponent(addr) + "&limit=1", true);
-          xhr.onload = function () {
-              if (xhr.status >= 200 && xhr.status < 300) {
-                  var d = JSON.parse(xhr.responseText);
-                  if (d.features && d.features.length) {
-                      var c = d.features[0].geometry.coordinates;
-                      dests.push({lat: c[1], lng: c[0], name: nm || d.features[0].properties.name || addr});
-                      document.getElementById("add-addr").value = "";
-                      document.getElementById("add-name").value = "";
-                      render()
-                  } else {
-                      alert("見つかりませんでした")
-                  }
-              }
-          };
-          xhr.send()
+          var state = _searchStates["add-addr"], version = ++state.version;
+          searchPlaces(addr, function (err, places) {
+              if (version !== state.version || document.getElementById("add-addr").value.trim() !== addr) return;
+              if (err || !places.length) { alert(err ? (!_hasUserPos && addr.length <= 2 ? "現在地がない場合は3文字以上入力してください" : "検索できませんでした") : "見つかりませんでした"); return; }
+              var place = places[0];
+              dests.push({lat: place.lat, lng: place.lng, name: nm || place.name, licenses: place.licenses, attributions: place.attributions});
+              document.getElementById("add-addr").value = ""; document.getElementById("add-name").value = ""; render();
+          });
       }
 
-      function saveAndClose() {
+      function saveAndClose(temporaryDestination) {
           var u = document.querySelector('input[name="units"]:checked');
           var e = document.getElementById("experimental").checked;
           var b = parseInt(document.getElementById("brightness").value, 10);
@@ -664,7 +700,9 @@
               show_dictation: sd,
               vibration_disabled: vd,
               minimum_update_time: isNaN(mut) ? 0 : mut,
-              nav_info_line2_size: nls ? nls.value : "small"
+              nav_info_line2_size: nls ? nls.value : "small",
+              search_both: document.getElementById("search-both").checked,
+              temporary_destination: temporaryDestination || null
           };
           document.location = "pebblejs://close#" + encodeURIComponent(JSON.stringify(payload))
       }

@@ -153,7 +153,7 @@ export class MapHandler {
               this.existingRoute = undefined;
               state.origin = state.currentPos;
               Pebble.sendAppMessage(
-                { NAV_INFO_LINE1: '経路を再検索中', NAV_INFO_LINE2: '', ROUTE_ACTIVE: 0 },
+                { NAV_INFO_LINE1: '経路を再検索中', NAV_INFO_LINE2: '', ROUTE_ACTIVE: 0, NAV_MANEUVER: 0 },
                 () => {},
                 (err) => console.error('Recalculating send failed: ' + err.error),
               );
@@ -246,6 +246,7 @@ export class MapHandler {
   public selectRoute(destination: Destination): void {
     if (ENABLE_LOGS) console.info('selectRoute');
 
+    this.clearManeuver();
     this.lastVibrateStepKey = '';
     this.existingRoute = undefined;
     const state = this.mapState.value;
@@ -268,6 +269,7 @@ export class MapHandler {
   public resetRoute(): void {
     if (ENABLE_LOGS) console.info('resetRoute');
 
+    this.clearManeuver();
     this.lastVibrateStepKey = '';
     this.existingRoute = undefined;
     this.mapState.next({
@@ -282,6 +284,7 @@ export class MapHandler {
 
     const name = ROUTE_MODE_NAMES[mode];
     if (name) {
+      this.clearManeuver();
       this.existingRoute = undefined;
       this.mapState.next({
         ...this.mapState.value,
@@ -316,6 +319,12 @@ export class MapHandler {
       zoom: newZoom,
     });
     saveSettings({ zoom: newZoom, mode: state.mode!, rotationMode: this.rotationMode });
+  }
+
+  private clearManeuver(): void {
+    Pebble.sendAppMessage({ NAV_MANEUVER: 0 }, () => {}, (err) =>
+      console.error('Clear maneuver failed: ' + err.error),
+    );
   }
 
   private canRecalc(): boolean {
@@ -421,6 +430,7 @@ export class MapHandler {
   private sendRouteToWatch(output: RenderOutput, currentPos?: { lat: number; lng: number }): void {
     const dict: Record<string, any> = {};
     const units = loadUnits();
+    dict.NAV_MANEUVER = 0;
 
     if (!output.route) {
       if (loadShowDestinationHint()) {
@@ -463,6 +473,17 @@ export class MapHandler {
 
       // Navigation Info 1st Line
       const ns = output.nextStep;
+      if (ns && isFinite(ns.remainingDist) && ns.remainingDist > 0) {
+        const directions: Record<string, number> = {
+          left: 1, 'sharp left': 1, right: 2, 'sharp right': 2,
+          straight: 3, 'slight left': 4, 'slight right': 5, uturn: 6,
+        };
+        const direction = directions[ns.step.modifier || ''] || 0;
+        if (direction) {
+          const distance = Math.min(1000000, Math.round(ns.remainingDist));
+          dict.NAV_MANEUVER = distance * 16 + (units === 'imperial' ? 8 : 0) + direction;
+        }
+      }
       if (ns && Math.round(ns.remainingDist) > 0) {
         const stepDist =
           units === 'imperial'
