@@ -3,7 +3,7 @@ import { buildSettings, saveSettings } from './settings';
 import { loadDestinations, loadShowDictation, loadNavInfoLine2Size, navInfoLine2SizeToInt, saveDestinations } from './helper';
 import { fromEvent, map, Subject, takeUntil, tap } from 'rxjs';
 import { sendDestinationsToWatch } from './destionations';
-import { dictateSearch, dictationResults } from './dictation';
+import { dictateSearch, dictationResults, repeatDictateSearch } from './dictation';
 import { MapHandler } from './map-handler';
 import { DO_MOVEMENT_TESTING, ENABLE_LOGS, testAutoMove, testOverride } from './test-data';
 
@@ -76,6 +76,7 @@ fromEvent(Pebble, 'appmessage')
 
           if (payload.DICTATE_SELECT_INDEX !== undefined) {
             const idx = payload.DICTATE_SELECT_INDEX as number;
+            if (idx === 255) { repeatDictateSearch(mapHandler); return; }
             const result = dictationResults[idx];
             if (result) {
               mapHandler.selectRoute({ lat: result.lat, lng: result.lng, name: result.name });

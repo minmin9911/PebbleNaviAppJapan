@@ -239,7 +239,7 @@ static void menu_layer_update_proc(Layer* layer, GContext* ctx)
             s_dest_scroll_offset = s_selected_index - max_visible + 1;
 #endif
 
-        for (int i = 0; i < total; i++)
+        for (int i = 0; i <= total; i++)
         {
 #if defined(PBL_ROUND)
             int item_y = center_y + (i - s_selected_index) * ITEM_HEIGHT;
@@ -264,8 +264,9 @@ static void menu_layer_update_proc(Layer* layer, GContext* ctx)
             }
 
             char line[100];
-            snprintf(line, sizeof(line), "%s (%s)",
-                     dictation_get_name(i), dictation_get_dist(i));
+            if (i == total) snprintf(line, sizeof(line), "Photonで再検索");
+            else snprintf(line, sizeof(line), "%s (%s)",
+                          dictation_get_name(i), dictation_get_dist(i));
 
             graphics_draw_text(ctx, line,
                                fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD),
@@ -432,7 +433,7 @@ bool menu_handle_down(void)
     }
     else if (s_mode == MODE_DICTATE_LIST)
     {
-        max_index = dictation_get_total() - 1;
+        max_index = dictation_get_total();
     }
     else
     {
@@ -520,8 +521,17 @@ bool menu_handle_select(void)
     }
     else if (s_mode == MODE_DICTATE_LIST)
     {
-        if (s_send_cb) s_send_cb(MESSAGE_KEY_DICTATE_SELECT_INDEX, s_selected_index);
-        menu_hide();
+        if (s_selected_index == dictation_get_total())
+        {
+            s_mode = MODE_DICTATE_WAITING;
+            if (s_send_cb) s_send_cb(MESSAGE_KEY_DICTATE_SELECT_INDEX, 255);
+            layer_mark_dirty(s_menu_layer);
+        }
+        else
+        {
+            if (s_send_cb) s_send_cb(MESSAGE_KEY_DICTATE_SELECT_INDEX, s_selected_index);
+            menu_hide();
+        }
     }
 
     return true;

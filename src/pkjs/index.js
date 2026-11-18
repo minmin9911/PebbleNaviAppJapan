@@ -64,6 +64,10 @@ catch (e) {
                 }
                 if (payload.DICTATE_SELECT_INDEX !== undefined) {
                     var idx = payload.DICTATE_SELECT_INDEX;
+                    if (idx === 255) {
+                        (0, dictation_1.repeatDictateSearch)(mapHandler);
+                        return;
+                    }
                     var result = dictation_1.dictationResults[idx];
                     if (result) {
                         mapHandler.selectRoute({ lat: result.lat, lng: result.lng, name: result.name });

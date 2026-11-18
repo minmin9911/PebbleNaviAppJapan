@@ -158,6 +158,7 @@ bool dictation_handle_message(DictionaryIterator* iter)
             s_names[i][0] = '\0';
             s_dists[i][0] = '\0';
         }
+        if (s_total == 0 && s_callback) s_callback(DictationEventResultsReady, NULL);
         return true;
     }
 

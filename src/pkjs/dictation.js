@@ -1,4 +1,15 @@
 "use strict";
+var __assign = (this && this.__assign) || function () {
+    __assign = Object.assign || function(t) {
+        for (var s, i = 1, n = arguments.length; i < n; i++) {
+            s = arguments[i];
+            for (var p in s) if (Object.prototype.hasOwnProperty.call(s, p))
+                t[p] = s[p];
+        }
+        return t;
+    };
+    return __assign.apply(this, arguments);
+};
 var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
     function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
     return new (P || (P = Promise))(function (resolve, reject) {
@@ -38,86 +49,148 @@ var __generator = (this && this.__generator) || function (thisArg, body) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.dictationResults = void 0;
 exports.dictateSearch = dictateSearch;
+exports.repeatDictateSearch = repeatDictateSearch;
 var routing_1 = require("./server/routing");
 var helper_1 = require("./helper");
 var japanese_1 = require("./japanese");
 exports.dictationResults = [];
+var lastQuery = '';
+var searchGeneration = 0;
+var MAX_RESULTS = 10;
 function formatDistance(meters) {
-    var units = (0, helper_1.loadUnits)();
-    if (units === 'imperial') {
+    if ((0, helper_1.loadUnits)() === 'imperial') {
         var mi = meters / 1609.344;
-        if (mi >= 0.1)
-            return "".concat(mi.toFixed(1), " mi");
-        return "".concat(Math.round(meters / 0.3048), " ft");
+        return mi >= 0.1 ? "".concat(mi.toFixed(1), " mi") : "".concat(Math.round(meters / 0.3048), " ft");
     }
-    else {
-        if (meters >= 1000)
-            return "".concat((meters / 1000).toFixed(1), " km");
-        return "".concat(Math.round(meters), " m");
-    }
+    return meters >= 1000 ? "".concat((meters / 1000).toFixed(1), " km") : "".concat(Math.round(meters), " m");
 }
-function sendDictateResult(i) {
-    if (i >= exports.dictationResults.length)
+function requestJson(url) {
+    return new Promise(function (resolve, reject) {
+        var xhr = new XMLHttpRequest();
+        xhr.open('GET', url, true);
+        xhr.timeout = 10000;
+        xhr.onload = function () {
+            if (xhr.status < 200 || xhr.status >= 300)
+                return reject(new Error('HTTP ' + xhr.status));
+            try {
+                resolve(JSON.parse(xhr.responseText));
+            }
+            catch (err) {
+                reject(err);
+            }
+        };
+        xhr.onerror = xhr.ontimeout = function () { return reject(new Error('Search request failed')); };
+        xhr.send();
+    });
+}
+function sendDictateResult(i, generation) {
+    if (generation !== searchGeneration || i >= exports.dictationResults.length)
         return;
     var r = exports.dictationResults[i];
-    Pebble.sendAppMessage({
-        DICTATE_RESULT_INDEX: i,
-        DICTATE_RESULT_NAME: (0, japanese_1.truncateUtf8)(r.name, 60),
-        DICTATE_RESULT_DISTANCE: r.distance,
-    }, function () { return sendDictateResult(i + 1); }, function (err) { return console.error('Dictate result send failed: ' + err.error); });
+    Pebble.sendAppMessage({ DICTATE_RESULT_INDEX: i, DICTATE_RESULT_NAME: (0, japanese_1.truncateUtf8)(r.name, 60), DICTATE_RESULT_DISTANCE: r.distance }, function () { return sendDictateResult(i + 1, generation); }, function (err) { return console.error('Dictate result send failed: ' + err.error); });
 }
-function dictateSearch(query, mapHandler) {
-    return __awaiter(this, void 0, void 0, function () {
-        var pos, url, res, data, e_1;
+function validPlace(p) {
+    return !!p.name && typeof p.lat === 'number' && typeof p.lng === 'number' && isFinite(p.lat) && isFinite(p.lng) && Math.abs(p.lat) <= 90 && Math.abs(p.lng) <= 180;
+}
+function dictateSearch(query_1, mapHandler_1) {
+    return __awaiter(this, arguments, void 0, function (query, mapHandler, photonOnly) {
+        var generation, pos, places, addresses, q, data, e_1, poiCount, data, e_2, data, e_3;
+        if (photonOnly === void 0) { photonOnly = false; }
         return __generator(this, function (_a) {
             switch (_a.label) {
                 case 0:
+                    lastQuery = query;
+                    generation = ++searchGeneration;
                     pos = mapHandler.getCurrentPosition();
                     if (!pos) {
+                        exports.dictationResults = [];
                         Pebble.sendAppMessage({ DICTATE_RESULTS_TOTAL: 0 });
                         return [2 /*return*/];
                     }
+                    places = [];
+                    addresses = [];
+                    q = encodeURIComponent(query);
+                    if (!(!photonOnly && /[都道府県市区町村].*[0-9０-９一二三四五六七八九十]/.test(query))) return [3 /*break*/, 4];
                     _a.label = 1;
                 case 1:
-                    _a.trys.push([1, 4, , 5]);
-                    url = 'https://photon.komoot.io/api/?q=' +
-                        encodeURIComponent(query) +
-                        '&lat=' +
-                        pos.lat +
-                        '&lon=' +
-                        pos.lng +
-                        '&limit=6';
-                    return [4 /*yield*/, fetch(url)];
+                    _a.trys.push([1, 3, , 4]);
+                    return [4 /*yield*/, requestJson('https://msearch.gsi.go.jp/address-search/AddressSearch?q=' + q)];
                 case 2:
-                    res = _a.sent();
-                    return [4 /*yield*/, res.json()];
-                case 3:
                     data = _a.sent();
-                    if (!data.features || data.features.length === 0) {
-                        Pebble.sendAppMessage({ DICTATE_RESULTS_TOTAL: 0 });
-                        return [2 /*return*/];
-                    }
-                    // Photon ranks by relevance; sort on the unrounded distance before
-                    // sending the list so the selected index matches the displayed order.
-                    exports.dictationResults = data.features.map(function (item) {
-                        var _a = item.geometry.coordinates, lng = _a[0], lat = _a[1];
-                        var p = item.properties;
-                        var dist = (0, routing_1.haversine)(pos.lat, pos.lng, lat, lng);
-                        return {
-                            result: { lat: lat, lng: lng, name: p.name || query, distance: formatDistance(dist) },
-                            distanceMeters: dist,
-                        };
-                    }).sort(function (a, b) { return a.distanceMeters - b.distanceMeters; })
-                        .map(function (item) { return item.result; });
-                    Pebble.sendAppMessage({ DICTATE_RESULTS_TOTAL: exports.dictationResults.length }, function () { return sendDictateResult(0); }, function (err) { return console.error('Dictate total send failed: ' + err.error); });
-                    return [3 /*break*/, 5];
-                case 4:
+                    if (Array.isArray(data))
+                        data.forEach(function (f) {
+                            var c = f.geometry && f.geometry.coordinates;
+                            var p = { name: f.properties && f.properties.title, lat: c && c[1], lng: c && c[0] };
+                            if (validPlace(p))
+                                addresses.push(p);
+                        });
+                    return [3 /*break*/, 4];
+                case 3:
                     e_1 = _a.sent();
-                    console.error('Dictation search failed:', e_1);
-                    Pebble.sendAppMessage({ DICTATE_RESULTS_TOTAL: 0 });
-                    return [3 /*break*/, 5];
-                case 5: return [2 /*return*/];
+                    console.error('Address search failed:', e_1);
+                    return [3 /*break*/, 4];
+                case 4:
+                    poiCount = 0;
+                    if (!!photonOnly) return [3 /*break*/, 8];
+                    _a.label = 5;
+                case 5:
+                    _a.trys.push([5, 7, , 8]);
+                    return [4 /*yield*/, requestJson('https://api.openpoiapi.com/v1/suggest?q=' + q + '&limit=20&center=' + pos.lng + ',' + pos.lat)];
+                case 6:
+                    data = _a.sent();
+                    if (data && Array.isArray(data.suggestions))
+                        data.suggestions.forEach(function (item) {
+                            var p = { name: item.name, lat: item.lat, lng: item.lng };
+                            if (validPlace(p)) {
+                                places.push(p);
+                                poiCount++;
+                            }
+                        });
+                    return [3 /*break*/, 8];
+                case 7:
+                    e_2 = _a.sent();
+                    console.error('OpenPOI search failed:', e_2);
+                    return [3 /*break*/, 8];
+                case 8:
+                    if (!(photonOnly || poiCount === 0 || (0, helper_1.loadSearchBoth)())) return [3 /*break*/, 12];
+                    _a.label = 9;
+                case 9:
+                    _a.trys.push([9, 11, , 12]);
+                    return [4 /*yield*/, requestJson('https://photon.komoot.io/api/?q=' + q + '&limit=7&lat=' + pos.lat + '&lon=' + pos.lng)];
+                case 10:
+                    data = _a.sent();
+                    if (data && Array.isArray(data.features))
+                        data.features.forEach(function (f) {
+                            var c = f.geometry && f.geometry.coordinates;
+                            var p = { name: f.properties && f.properties.name, lat: c && c[1], lng: c && c[0] };
+                            if (validPlace(p) && !places.some(function (existing) { return existing.name === p.name; }))
+                                places.push(p);
+                        });
+                    return [3 /*break*/, 12];
+                case 11:
+                    e_3 = _a.sent();
+                    console.error('Photon search failed:', e_3);
+                    return [3 /*break*/, 12];
+                case 12:
+                    addresses.forEach(function (address) {
+                        if (!places.some(function (p) { return p.name === address.name; }))
+                            places.push(address);
+                    });
+                    if (generation !== searchGeneration)
+                        return [2 /*return*/];
+                    exports.dictationResults = places.map(function (p, index) { return ({ p: p, index: index, distance: (0, routing_1.haversine)(pos.lat, pos.lng, p.lat, p.lng) }); })
+                        .sort(function (a, b) { return a.distance - b.distance || a.index - b.index; }).slice(0, MAX_RESULTS)
+                        .map(function (_a) {
+                        var p = _a.p, distance = _a.distance;
+                        return (__assign(__assign({}, p), { distance: formatDistance(distance) }));
+                    });
+                    Pebble.sendAppMessage({ DICTATE_RESULTS_TOTAL: exports.dictationResults.length }, function () { return sendDictateResult(0, generation); }, function (err) { return console.error('Dictate total send failed: ' + err.error); });
+                    return [2 /*return*/];
             }
         });
     });
+}
+function repeatDictateSearch(mapHandler) {
+    if (lastQuery)
+        dictateSearch(lastQuery, mapHandler, true);
 }
