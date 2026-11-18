@@ -135,7 +135,7 @@ function findNextStep(route, pos) {
     for (var _i = 0, steps_1 = steps; _i < steps_1.length; _i++) {
         var step = steps_1[_i];
         var best = Infinity;
-        var idx = 0;
+        var stepDistance = 0;
         for (var i = 0; i < coords.length - 1; i++) {
             var _a = coords[i], lng1 = _a[0], lat1 = _a[1];
             var _b = coords[i + 1], lng2 = _b[0], lat2 = _b[1];
@@ -143,10 +143,11 @@ function findNextStep(route, pos) {
             var d = haversine(step.location.lat, step.location.lng, cp.lat, cp.lng);
             if (d < best) {
                 best = d;
-                idx = i;
+                // Project the maneuver onto the segment, not its starting vertex.
+                stepDistance = cumDists[i] + haversine(lat1, lng1, cp.lat, cp.lng);
             }
         }
-        stepCumDists.push(cumDists[idx]);
+        stepCumDists.push(stepDistance);
     }
     for (var i = 0; i < steps.length; i++) {
         if (stepCumDists[i] >= cu.cumDist) {

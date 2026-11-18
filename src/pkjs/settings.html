@@ -327,6 +327,7 @@
     <h1 style="margin-top: 24px">保存済みの目的地</h1>
     <ul id="list"></ul>
     <button class="add-btn" onclick="openAddModal()">+</button>
+    <button onclick="saveCurrentPosDirect()" style="margin-top: 8px">現在地を目的地に追加</button>
     <div
       id="add-modal"
       onclick="closeAddModal(event)">
@@ -529,7 +530,7 @@
         >OpenStreetMap の貢献者</a
       >。地図データは Open Database License（ODbL）で提供されています。ルート検索：
       <a href="http://project-osrm.org/" target="_blank">OSRM</a>。住所検索：
-      <a href="https://openpoiapi.com/attribution.html" target="_blank">OpenPOI API</a>、<a href="https://photon.komoot.io" target="_blank">Photon</a> （Komoot）。
+      <a href="https://maps.gsi.go.jp/" target="_blank">国土地理院</a>、<a href="https://openpoiapi.com/attribution.html" target="_blank">OpenPOI API</a>、<a href="https://photon.komoot.io" target="_blank">Photon</a> （Komoot）。
     </div>
     <script>
       var dests = __DESTINATIONS__;
@@ -579,7 +580,7 @@
           xhr.onerror = xhr.ontimeout = function () { finish(true); };
           xhr.send();
       }
-      function searchPlaces(query, callback, photonOnly) {
+      function searchPlacesFromPoi(query, callback, photonOnly) {
           if (!photonOnly && !_hasUserPos && query.length <= 2) return callback(true, []);
           var center = _hasUserPos ? "&center=" + _userLng + "," + _userLat : "";
           var both = document.getElementById("search-both").checked;
@@ -604,17 +605,54 @@
           if (photonOnly) onOpenPoi(false, null);
           else requestJson("https://api.openpoiapi.com/v1/suggest?q=" + encodeURIComponent(query) + "&limit=20" + center, onOpenPoi);
       }
+      function sortPlacesByDistance(places) {
+          if (!_hasUserPos || !isFinite(_userLat) || !isFinite(_userLng)) return places;
+          var rad = Math.PI / 180;
+          function distance(p) {
+              var dLat = (p.lat - _userLat) * rad, dLng = (p.lng - _userLng) * rad;
+              var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(_userLat * rad) * Math.cos(p.lat * rad) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+              return 2 * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
+          }
+          return places.map(function (p, i) { return {place: p, index: i, distance: distance(p)}; })
+              .sort(function (a, b) { return a.distance - b.distance || a.index - b.index; })
+              .map(function (item) { return item.place; });
+      }
+      function searchPlaces(query, callback, photonOnly) {
+          // 番地を含む住所は地理院の住所検索も使う。施設名検索時には追加通信しない。
+          var addressLike = !photonOnly && /[都道府県市区町村].*[0-9０-９一二三四五六七八九十]/.test(query);
+          if (!addressLike) return searchPlacesFromPoi(query, function (err, places) { callback(err, sortPlacesByDistance(places)); }, photonOnly);
+          requestJson("https://msearch.gsi.go.jp/address-search/AddressSearch?q=" + encodeURIComponent(query), function (gsiErr, data) {
+              var addresses = [];
+              if (!gsiErr && Array.isArray(data)) data.forEach(function (f) {
+                  var c = f.geometry && f.geometry.coordinates, p = f.properties || {};
+                  if (!p.title || !c || typeof c[0] !== "number" || typeof c[1] !== "number" || !isFinite(c[0]) || !isFinite(c[1]) || Math.abs(c[0]) > 180 || Math.abs(c[1]) > 90) return;
+                  addresses.push({name: p.title, lat: c[1], lng: c[0], label: p.title + " [国土地理院・代表点の場合あり]"});
+              });
+              searchPlacesFromPoi(query, function (err, places) {
+                  addresses.forEach(function (address) {
+                      if (!places.some(function (p) { return p.name === address.name; })) places.push(address);
+                  });
+                  callback(err && !places.length, sortPlacesByDistance(places));
+              }, false);
+          });
+      }
       function setupSearch(inputId, suggestionsId, selected) {
           var input = document.getElementById(inputId), sug = document.getElementById(suggestionsId);
           var state = _searchStates[inputId] = {version: 0, timer: null};
           function runSearch(photonOnly) {
               var version = ++state.version, v = input.value.trim();
               clearTimeout(state.timer); sug.style.display = "none"; selected(null);
-              if (v.length < (/[^\x00-\x7f]/.test(v) ? 1 : 3) || /^-?\d/.test(v)) return;
+              if (v.length < (/[^\x00-\x7f]/.test(v) ? 1 : 3) || /^-?\d+(?:\.\d+)?\s*,\s*-?\d+(?:\.\d+)?$/.test(v)) return;
               state.timer = setTimeout(function () {
                   searchPlaces(v, function (err, places) {
                       if (version !== state.version || input.value.trim() !== v) return;
                       sug.textContent = "";
+                      var closeItem = document.createElement("li");
+                      var closeButton = document.createElement("button");
+                      closeButton.type = "button"; closeButton.textContent = "候補を閉じる";
+                      closeButton.onmousedown = function (e) { e.preventDefault(); };
+                      closeButton.onclick = function () { ++state.version; clearTimeout(state.timer); sug.style.display = "none"; input.blur(); };
+                      closeItem.appendChild(closeButton); sug.appendChild(closeItem);
                       if (err || !places.length) {
                           var empty = document.createElement("li"); empty.textContent = err ? (!photonOnly && !_hasUserPos && v.length <= 2 ? "現在地がない場合は3文字以上入力してください" : "検索できませんでした。Photonでも探せます") : "見つかりませんでした"; sug.appendChild(empty);
                       } else places.forEach(function (place) {
@@ -707,19 +745,36 @@
           document.location = "pebblejs://close#" + encodeURIComponent(JSON.stringify(payload))
       }
 
+      function storeCurrentPos(nm, clearName) {
+          function unavailable() {
+              if (_hasUserPos && isFinite(_userLat) && isFinite(_userLng) && confirm("現在の位置を取得できません。設定画面を開いたときの位置を使用しますか？")) {
+                  dests.push({lat: _userLat, lng: _userLng, name: nm});
+                  if (clearName) document.getElementById("add-name").value = "";
+                  render();
+                  alert("地点を追加しました。保存して閉じると保存されます。");
+              } else if (!_hasUserPos) alert("現在地を取得できません。位置情報の設定を確認してください。");
+          }
+          if (!navigator.geolocation) { unavailable(); return; }
+          navigator.geolocation.getCurrentPosition(function (pos) {
+              var lat = pos.coords.latitude, lng = pos.coords.longitude;
+              if (!isFinite(lat) || !isFinite(lng)) { alert("現在地を取得できません"); return; }
+              dests.push({lat: lat, lng: lng, name: nm});
+              if (clearName) document.getElementById("add-name").value = "";
+              render();
+              alert("現在地を追加しました。保存して閉じると保存されます。");
+          }, unavailable, {enableHighAccuracy: true, maximumAge: 5000, timeout: 15000});
+      }
       function saveCurrentPos() {
           var nm = document.getElementById("add-name").value.trim();
-          if (!nm) {
-              alert("名前を入力してください");
-              return
-          }
-          if (!_hasUserPos) {
-              alert("現在地を取得できません");
-              return
-          }
-          dests.push({lat: _userLat, lng: _userLng, name: nm});
-          document.getElementById("add-name").value = "";
-          render()
+          if (!nm) { alert("名前を入力してください"); return; }
+          storeCurrentPos(nm, true);
+      }
+      function saveCurrentPosDirect() {
+          var nm = prompt("現在地の名前を入力してください", "現在地");
+          if (nm === null) return;
+          nm = nm.trim();
+          if (!nm) { alert("名前を入力してください"); return; }
+          storeCurrentPos(nm, false);
       }
 
       function worldPx(lat, lng, zoom) {

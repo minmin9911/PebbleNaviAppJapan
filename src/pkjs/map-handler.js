@@ -38,6 +38,9 @@ var MapHandler = /** @class */ (function () {
         this.existingRoute = undefined;
         this.sending = false;
         this.rendering = false;
+        // AppMessage has a single outbox. Keep the newest guidance while an image
+        // transfer is in progress and send it as soon as the outbox is free.
+        this.guidanceSending = false;
         this.lastRecalc = 0;
         this.lastRenderTime = 0;
         this.lastRenderedState = null;
@@ -47,7 +50,6 @@ var MapHandler = /** @class */ (function () {
         this.mapState = new rxjs_1.BehaviorSubject({});
         this.userVerticalOffset = undefined;
         this.lastVibrateStepKey = '';
-        this.lastVibratedStepLocation = null;
         var info = Pebble.getActiveWatchInfo();
         var w = 144;
         var h = 168;
@@ -116,7 +118,10 @@ var MapHandler = /** @class */ (function () {
                     console.log('Off route by ' + Math.round(d) + 'm, recalculating');
                     _this.existingRoute = undefined;
                     state.origin = state.currentPos;
-                    Pebble.sendAppMessage({ NAV_INFO_LINE1: '経路を再検索中', NAV_INFO_LINE2: '', ROUTE_ACTIVE: 0, NAV_MANEUVER: 0 }, function () { }, function (err) { return console.error('Recalculating send failed: ' + err.error); });
+                    _this.pendingGuidance = { dict: {
+                            NAV_INFO_LINE1: '経路を再検索中', NAV_INFO_LINE2: '', ROUTE_ACTIVE: 0, NAV_MANEUVER: 0,
+                        } };
+                    _this.flushMessages();
                 }
             }
         }), (0, rxjs_1.switchMap)(function (state) {
@@ -174,7 +179,14 @@ var MapHandler = /** @class */ (function () {
         var _a;
         if (test_data_1.ENABLE_LOGS)
             console.info('updatePosition');
-        this.mapState.next(__assign(__assign({}, this.mapState.value), { currentPos: { lat: pos.coords.latitude, lng: pos.coords.longitude }, bearing: (_a = pos.coords.heading) !== null && _a !== void 0 ? _a : undefined }));
+        var currentPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        var route = this.existingRoute;
+        if (route && this.mapState.value.dest) {
+            var nextStep = (0, routing_1.findNextStep)(route, currentPos) || undefined;
+            // Guidance is independent of map rendering and its minimum interval.
+            this.sendRouteToWatch({ route: route, nextStep: nextStep }, currentPos);
+        }
+        this.mapState.next(__assign(__assign({}, this.mapState.value), { currentPos: currentPos, bearing: (_a = pos.coords.heading) !== null && _a !== void 0 ? _a : undefined }));
     };
     MapHandler.prototype.selectRoute = function (destination) {
         if (test_data_1.ENABLE_LOGS)
@@ -228,9 +240,8 @@ var MapHandler = /** @class */ (function () {
         (0, helper_1.saveSettings)({ zoom: newZoom, mode: state.mode, rotationMode: this.rotationMode });
     };
     MapHandler.prototype.clearManeuver = function () {
-        Pebble.sendAppMessage({ NAV_MANEUVER: 0 }, function () { }, function (err) {
-            return console.error('Clear maneuver failed: ' + err.error);
-        });
+        this.pendingGuidance = { dict: { NAV_MANEUVER: 0 } };
+        this.flushMessages();
     };
     MapHandler.prototype.canRecalc = function () {
         var now = Date.now();
@@ -241,14 +252,52 @@ var MapHandler = /** @class */ (function () {
     };
     MapHandler.prototype.onMapRendered = function (renderOutput, currentPos) {
         this.existingRoute = renderOutput.route;
-        this.sendRouteToWatch(renderOutput, currentPos);
-        this.sendBitmapToWatch(renderOutput.pixels);
+        // Queue guidance behind any active image transfer, and serialize the
+        // following image with it rather than competing for the AppMessage outbox.
+        var latestPos = this.mapState.value.currentPos || currentPos;
+        var nextStep = renderOutput.route && latestPos
+            ? (0, routing_1.findNextStep)(renderOutput.route, latestPos) || undefined
+            : undefined;
+        this.sendRouteToWatch({ route: renderOutput.route, nextStep: nextStep }, latestPos);
+        this.queueBitmap(renderOutput.pixels);
+    };
+    MapHandler.prototype.queueBitmap = function (pixels) {
+        this.pendingPixels = pixels;
+        this.flushMessages();
+    };
+    MapHandler.prototype.flushMessages = function () {
+        var _this = this;
+        if (this.sending || this.guidanceSending)
+            return;
+        if (this.pendingGuidance) {
+            var item_1 = this.pendingGuidance;
+            this.pendingGuidance = undefined;
+            this.guidanceSending = true;
+            this.inFlightVibrationKey = item_1.vibrationKey;
+            Pebble.sendAppMessage(item_1.dict, function () {
+                _this.guidanceSending = false;
+                _this.inFlightVibrationKey = undefined;
+                if (item_1.vibrationKey)
+                    _this.lastVibrateStepKey = item_1.vibrationKey;
+                _this.flushMessages();
+            }, function (err) {
+                console.error('Route info send failed: ' + err.error);
+                _this.guidanceSending = false;
+                _this.inFlightVibrationKey = undefined;
+                // Preserve a failed turn warning until the next location update can
+                // retry it. Do not spin indefinitely if the watch is disconnected.
+                _this.flushMessages();
+            });
+            return;
+        }
+        if (this.pendingPixels) {
+            var pixels = this.pendingPixels;
+            this.pendingPixels = undefined;
+            this.sendBitmapToWatch(pixels);
+        }
     };
     MapHandler.prototype.sendBitmapToWatch = function (pixels) {
         var _this = this;
-        if (this.sending) {
-            return;
-        }
         this.sending = true;
         var chunkSize = this.chunk_size;
         var compressed;
@@ -262,6 +311,7 @@ var MapHandler = /** @class */ (function () {
         catch (e) {
             console.error('Compression failed:', e);
             this.sending = false;
+            this.flushMessages();
             return;
         }
         var totalChunks = Math.ceil(compressed.length / chunkSize);
@@ -279,6 +329,7 @@ var MapHandler = /** @class */ (function () {
             if (retries === void 0) { retries = MAX_RETRIES; }
             if (index >= totalChunks) {
                 _this.sending = false;
+                _this.flushMessages();
                 if (test_data_1.ENABLE_LOGS) {
                     console.timeEnd('sendBitmap');
                     console.timeEnd('pipeline');
@@ -313,6 +364,7 @@ var MapHandler = /** @class */ (function () {
                 else {
                     console.error('Giving up on chunk ' + index + ' after ' + MAX_RETRIES + ' retries');
                     _this.sending = false;
+                    _this.flushMessages();
                 }
             });
         };
@@ -322,6 +374,7 @@ var MapHandler = /** @class */ (function () {
         var dict = {};
         var units = (0, helper_1.loadUnits)();
         dict.NAV_MANEUVER = 0;
+        var vibrationKey;
         if (!output.route) {
             if ((0, helper_1.loadShowDestinationHint)()) {
                 dict.NAV_INFO_LINE1 = '目的地を選択';
@@ -399,6 +452,7 @@ var MapHandler = /** @class */ (function () {
                     var isCycle = mode === 'cycling';
                     var dist = ns.remainingDist;
                     if (stepKey !== this.lastVibrateStepKey &&
+                        stepKey !== this.inFlightVibrationKey &&
                         ((isWalk && dist <= 10) || (isCycle && dist <= 30))) {
                         var mod = ns.step.modifier;
                         if (mod === 'left' || mod === 'sharp left') {
@@ -408,26 +462,15 @@ var MapHandler = /** @class */ (function () {
                             vibratePattern = 2;
                         }
                         if (vibratePattern !== 0) {
-                            this.lastVibrateStepKey = stepKey;
+                            vibrationKey = stepKey;
                         }
                     }
-                }
-                var stepLocation = ns ? "".concat(ns.step.location.lat, ",").concat(ns.step.location.lng) : null;
-                if (vibratePattern !== 0) {
-                    if (stepLocation && stepLocation === this.lastVibratedStepLocation) {
-                        vibratePattern = 0;
-                    }
-                    else {
-                        this.lastVibratedStepLocation = stepLocation;
-                    }
-                }
-                else {
-                    this.lastVibratedStepLocation = null;
                 }
                 dict.VIBRATE_PATTERN = vibratePattern;
             }
         }
-        Pebble.sendAppMessage(dict, function () { }, function (err) { return console.error('Route info send failed: ' + err.error); });
+        this.pendingGuidance = { dict: dict, vibrationKey: vibrationKey };
+        this.flushMessages();
     };
     MapHandler.prototype.getRecalculationDistance = function () {
         switch (this.mapState.value.mode) {

@@ -12,7 +12,7 @@ import {
 } from 'rxjs';
 import { MapState, renderForState, RenderOutput } from './server/stateRenderer';
 import { Destination } from './index';
-import { distanceToRoute, RouteResult, routeProgress } from './server/routing';
+import { distanceToRoute, findNextStep, RouteResult, routeProgress } from './server/routing';
 import {
   encodeAdaptive,
   loadExperimentalEnabled,
@@ -49,6 +49,12 @@ export class MapHandler {
   private existingRoute: RouteResult | undefined = undefined;
   private sending = false;
   private rendering = false;
+  // AppMessage has a single outbox. Keep the newest guidance while an image
+  // transfer is in progress and send it as soon as the outbox is free.
+  private guidanceSending = false;
+  private inFlightVibrationKey: string | undefined;
+  private pendingGuidance: { dict: Record<string, any>; vibrationKey?: string } | undefined;
+  private pendingPixels: Uint8Array | undefined;
   private lastRecalc = 0;
   private lastRenderTime = 0;
   private lastRenderedState: MapState | null = null;
@@ -58,7 +64,6 @@ export class MapHandler {
   private readonly mapState = new BehaviorSubject<PartialMapState>({});
   private userVerticalOffset: number | undefined = undefined;
   private lastVibrateStepKey = '';
-  private lastVibratedStepLocation: string | null = null;
 
   constructor(destroyApp: Observable<void>) {
     const info = Pebble.getActiveWatchInfo();
@@ -152,11 +157,10 @@ export class MapHandler {
               console.log('Off route by ' + Math.round(d) + 'm, recalculating');
               this.existingRoute = undefined;
               state.origin = state.currentPos;
-              Pebble.sendAppMessage(
-                { NAV_INFO_LINE1: '経路を再検索中', NAV_INFO_LINE2: '', ROUTE_ACTIVE: 0, NAV_MANEUVER: 0 },
-                () => {},
-                (err) => console.error('Recalculating send failed: ' + err.error),
-              );
+              this.pendingGuidance = { dict: {
+                NAV_INFO_LINE1: '経路を再検索中', NAV_INFO_LINE2: '', ROUTE_ACTIVE: 0, NAV_MANEUVER: 0,
+              } };
+              this.flushMessages();
             }
           }
         }),
@@ -236,9 +240,16 @@ export class MapHandler {
   public updatePosition(pos: GeolocationPosition): void {
     if (ENABLE_LOGS) console.info('updatePosition');
 
+    const currentPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+    const route = this.existingRoute;
+    if (route && this.mapState.value.dest) {
+      const nextStep = findNextStep(route, currentPos) || undefined;
+      // Guidance is independent of map rendering and its minimum interval.
+      this.sendRouteToWatch({ route, nextStep }, currentPos);
+    }
     this.mapState.next({
       ...this.mapState.value,
-      currentPos: { lat: pos.coords.latitude, lng: pos.coords.longitude },
+      currentPos,
       bearing: pos.coords.heading ?? undefined,
     });
   }
@@ -322,9 +333,8 @@ export class MapHandler {
   }
 
   private clearManeuver(): void {
-    Pebble.sendAppMessage({ NAV_MANEUVER: 0 }, () => {}, (err) =>
-      console.error('Clear maneuver failed: ' + err.error),
-    );
+    this.pendingGuidance = { dict: { NAV_MANEUVER: 0 } };
+    this.flushMessages();
   }
 
   private canRecalc(): boolean {
@@ -340,14 +350,51 @@ export class MapHandler {
   ): void {
     this.existingRoute = renderOutput.route;
 
-    this.sendRouteToWatch(renderOutput, currentPos);
-    this.sendBitmapToWatch(renderOutput.pixels);
+    // Queue guidance behind any active image transfer, and serialize the
+    // following image with it rather than competing for the AppMessage outbox.
+    const latestPos = this.mapState.value.currentPos || currentPos;
+    const nextStep = renderOutput.route && latestPos
+      ? findNextStep(renderOutput.route, latestPos) || undefined
+      : undefined;
+    this.sendRouteToWatch({ route: renderOutput.route, nextStep }, latestPos);
+    this.queueBitmap(renderOutput.pixels);
+  }
+
+  private queueBitmap(pixels: Uint8Array): void {
+    this.pendingPixels = pixels;
+    this.flushMessages();
+  }
+
+  private flushMessages(): void {
+    if (this.sending || this.guidanceSending) return;
+    if (this.pendingGuidance) {
+      const item = this.pendingGuidance;
+      this.pendingGuidance = undefined;
+      this.guidanceSending = true;
+      this.inFlightVibrationKey = item.vibrationKey;
+      Pebble.sendAppMessage(item.dict, () => {
+        this.guidanceSending = false;
+        this.inFlightVibrationKey = undefined;
+        if (item.vibrationKey) this.lastVibrateStepKey = item.vibrationKey;
+        this.flushMessages();
+      }, (err) => {
+        console.error('Route info send failed: ' + err.error);
+        this.guidanceSending = false;
+        this.inFlightVibrationKey = undefined;
+        // Preserve a failed turn warning until the next location update can
+        // retry it. Do not spin indefinitely if the watch is disconnected.
+        this.flushMessages();
+      });
+      return;
+    }
+    if (this.pendingPixels) {
+      const pixels = this.pendingPixels;
+      this.pendingPixels = undefined;
+      this.sendBitmapToWatch(pixels);
+    }
   }
 
   private sendBitmapToWatch(pixels: Uint8Array): void {
-    if (this.sending) {
-      return;
-    }
     this.sending = true;
 
     const chunkSize = this.chunk_size;
@@ -359,6 +406,7 @@ export class MapHandler {
     } catch (e) {
       console.error('Compression failed:', e);
       this.sending = false;
+      this.flushMessages();
       return;
     }
     const totalChunks = Math.ceil(compressed.length / chunkSize);
@@ -379,6 +427,7 @@ export class MapHandler {
     const sendChunk = (index: number, retries: number = MAX_RETRIES): void => {
       if (index >= totalChunks) {
         this.sending = false;
+        this.flushMessages();
         if (ENABLE_LOGS) {
           console.timeEnd('sendBitmap');
           console.timeEnd('pipeline');
@@ -419,6 +468,7 @@ export class MapHandler {
           } else {
             console.error('Giving up on chunk ' + index + ' after ' + MAX_RETRIES + ' retries');
             this.sending = false;
+            this.flushMessages();
           }
         },
       );
@@ -427,10 +477,11 @@ export class MapHandler {
     sendChunk(0);
   }
 
-  private sendRouteToWatch(output: RenderOutput, currentPos?: { lat: number; lng: number }): void {
+  private sendRouteToWatch(output: Pick<RenderOutput, 'route' | 'nextStep'>, currentPos?: { lat: number; lng: number }): void {
     const dict: Record<string, any> = {};
     const units = loadUnits();
     dict.NAV_MANEUVER = 0;
+    let vibrationKey: string | undefined;
 
     if (!output.route) {
       if (loadShowDestinationHint()) {
@@ -514,6 +565,7 @@ export class MapHandler {
           const dist = ns.remainingDist;
           if (
             stepKey !== this.lastVibrateStepKey &&
+            stepKey !== this.inFlightVibrationKey &&
             ((isWalk && dist <= 10) || (isCycle && dist <= 30))
           ) {
             const mod = ns.step.modifier;
@@ -523,30 +575,17 @@ export class MapHandler {
               vibratePattern = 2;
             }
             if (vibratePattern !== 0) {
-              this.lastVibrateStepKey = stepKey;
+              vibrationKey = stepKey;
             }
           }
         }
 
-        const stepLocation = ns ? `${ns.step.location.lat},${ns.step.location.lng}` : null;
-        if (vibratePattern !== 0) {
-          if (stepLocation && stepLocation === this.lastVibratedStepLocation) {
-            vibratePattern = 0;
-          } else {
-            this.lastVibratedStepLocation = stepLocation;
-          }
-        } else {
-          this.lastVibratedStepLocation = null;
-        }
         dict.VIBRATE_PATTERN = vibratePattern;
       }
     }
 
-    Pebble.sendAppMessage(
-      dict,
-      () => {},
-      (err) => console.error('Route info send failed: ' + err.error),
-    );
+    this.pendingGuidance = { dict, vibrationKey };
+    this.flushMessages();
   }
 
   private getRecalculationDistance() {

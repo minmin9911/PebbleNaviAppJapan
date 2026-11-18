@@ -62,18 +62,18 @@ export async function dictateSearch(query: string, mapHandler: MapHandler): Prom
       return;
     }
 
+    // Photon ranks by relevance; sort on the unrounded distance before
+    // sending the list so the selected index matches the displayed order.
     dictationResults = data.features.map((item: any) => {
       const [lng, lat] = item.geometry.coordinates;
       const p = item.properties;
       const dist = haversine(pos.lat, pos.lng, lat, lng);
-      const displayName = p.name || query;
       return {
-        lat,
-        lng,
-        name: displayName,
-        distance: formatDistance(dist),
+        result: { lat, lng, name: p.name || query, distance: formatDistance(dist) },
+        distanceMeters: dist,
       };
-    });
+    }).sort((a: any, b: any) => a.distanceMeters - b.distanceMeters)
+      .map((item: any) => item.result);
 
     Pebble.sendAppMessage(
       { DICTATE_RESULTS_TOTAL: dictationResults.length },

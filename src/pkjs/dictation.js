@@ -97,18 +97,18 @@ function dictateSearch(query, mapHandler) {
                         Pebble.sendAppMessage({ DICTATE_RESULTS_TOTAL: 0 });
                         return [2 /*return*/];
                     }
+                    // Photon ranks by relevance; sort on the unrounded distance before
+                    // sending the list so the selected index matches the displayed order.
                     exports.dictationResults = data.features.map(function (item) {
                         var _a = item.geometry.coordinates, lng = _a[0], lat = _a[1];
                         var p = item.properties;
                         var dist = (0, routing_1.haversine)(pos.lat, pos.lng, lat, lng);
-                        var displayName = p.name || query;
                         return {
-                            lat: lat,
-                            lng: lng,
-                            name: displayName,
-                            distance: formatDistance(dist),
+                            result: { lat: lat, lng: lng, name: p.name || query, distance: formatDistance(dist) },
+                            distanceMeters: dist,
                         };
-                    });
+                    }).sort(function (a, b) { return a.distanceMeters - b.distanceMeters; })
+                        .map(function (item) { return item.result; });
                     Pebble.sendAppMessage({ DICTATE_RESULTS_TOTAL: exports.dictationResults.length }, function () { return sendDictateResult(0); }, function (err) { return console.error('Dictate total send failed: ' + err.error); });
                     return [3 /*break*/, 5];
                 case 4:

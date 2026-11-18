@@ -136,7 +136,7 @@ export function findNextStep(
   const stepCumDists: number[] = [];
   for (const step of steps) {
     let best = Infinity;
-    let idx = 0;
+    let stepDistance = 0;
     for (let i = 0; i < coords.length - 1; i++) {
       const [lng1, lat1] = coords[i];
       const [lng2, lat2] = coords[i + 1];
@@ -151,10 +151,11 @@ export function findNextStep(
       const d = haversine(step.location.lat, step.location.lng, cp.lat, cp.lng);
       if (d < best) {
         best = d;
-        idx = i;
+        // Project the maneuver onto the segment, not its starting vertex.
+        stepDistance = cumDists[i] + haversine(lat1, lng1, cp.lat, cp.lng);
       }
     }
-    stepCumDists.push(cumDists[idx]);
+    stepCumDists.push(stepDistance);
   }
 
   for (let i = 0; i < steps.length; i++) {
