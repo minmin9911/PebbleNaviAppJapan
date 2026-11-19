@@ -14,7 +14,12 @@ function buildSettings(userLat, userLng) {
     var vibrationDisabled = (0, helper_1.loadVibrationDisabled)();
     var minUpdateTime = (0, helper_1.loadMinimumUpdateTime)();
     var navInfoLine2Size = (0, helper_1.loadNavInfoLine2Size)();
+    var navSettings = (0, helper_1.loadSettings)();
+    var rotation = !navSettings.rotationMode ? 'north' : navSettings.rotationStrategy === 'heading' ? 'heading' : 'route';
     var html = settings_template_1.SETTINGS_HTML;
+    html = html.replace('__ROTATION_NORTH_CHECKED__', rotation === 'north' ? ' checked' : '');
+    html = html.replace('__ROTATION_ROUTE_CHECKED__', rotation === 'route' ? ' checked' : '');
+    html = html.replace('__ROTATION_HEADING_CHECKED__', rotation === 'heading' ? ' checked' : '');
     html = html.replace('__SEARCH_BOTH_CHECKED__', (0, helper_1.loadSearchBoth)() ? ' checked' : '');
     html = html.replace('__DESTINATIONS__', JSON.stringify(destinations));
     html = html.replace('__UNITS_METRIC_CHECKED__', units === 'metric' ? ' checked' : '');
@@ -37,6 +42,13 @@ function buildSettings(userLat, userLng) {
 function saveSettings(response) {
     try {
         var data = JSON.parse(decodeURIComponent(response));
+        if (data.map_rotation === 'north' || data.map_rotation === 'route' || data.map_rotation === 'heading') {
+            var nav = (0, helper_1.loadSettings)();
+            nav.rotationMode = data.map_rotation !== 'north';
+            if (data.map_rotation !== 'north')
+                nav.rotationStrategy = data.map_rotation;
+            (0, helper_1.saveSettings)(nav);
+        }
         if (typeof data.search_both === 'boolean')
             (0, helper_1.saveSearchBoth)(data.search_both);
         if (data.destinations) {

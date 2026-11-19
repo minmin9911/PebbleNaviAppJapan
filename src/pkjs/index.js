@@ -51,7 +51,7 @@ catch (e) {
                     mapHandler.setMode(payload.ROUTE_MODE);
                 }
                 if (payload.ROTATION_MODE !== undefined) {
-                    mapHandler.setRotationMode(payload.ROTATION_MODE !== 0);
+                    mapHandler.setRotationMode(payload.ROTATION_MODE);
                 }
                 if (payload.MAX_MESSAGE_SIZE !== undefined) {
                     mapHandler.setChunkSize(payload.MAX_MESSAGE_SIZE);
@@ -115,6 +115,7 @@ catch (e) {
     }
 });
 (0, rxjs_1.fromEvent)(Pebble, 'webviewclosed').subscribe(function (e) {
+    var _a;
     console.log('webviewclosed event');
     try {
         if (e.response) {
@@ -133,6 +134,7 @@ catch (e) {
             }
             Pebble.sendAppMessage({
                 SHOW_DICTATION: (0, helper_1.loadShowDictation)() ? 1 : 0,
+                ROTATION_MODE: (_a = mapHandler === null || mapHandler === void 0 ? void 0 : mapHandler.getRotationMode()) !== null && _a !== void 0 ? _a : 0,
                 NAV_INFO_LINE2_SIZE: (0, helper_1.navInfoLine2SizeToInt)((0, helper_1.loadNavInfoLine2Size)()),
             }, function () { }, function (err) { return console.error('SHOW_DICTATION send failed: ' + err.error); });
         }
@@ -157,7 +159,7 @@ catch (e) {
         // Sync saved settings to watch on connect
         Pebble.sendAppMessage({
             ROUTE_MODE: mapHandler.getRouteMode(),
-            ROTATION_MODE: mapHandler.getRotationMode() ? 1 : 0,
+            ROTATION_MODE: mapHandler.getRotationMode(),
             SHOW_DICTATION: (0, helper_1.loadShowDictation)() ? 1 : 0,
             NAV_INFO_LINE2_SIZE: (0, helper_1.navInfoLine2SizeToInt)((0, helper_1.loadNavInfoLine2Size)()),
         }, function () { }, function (err) { return console.error('Initial state send failed: ' + err.error); });

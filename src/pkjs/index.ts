@@ -59,7 +59,7 @@ fromEvent(Pebble, 'appmessage')
           }
 
           if (payload.ROTATION_MODE !== undefined) {
-            mapHandler.setRotationMode(payload.ROTATION_MODE !== 0);
+            mapHandler.setRotationMode(payload.ROTATION_MODE as number);
           }
 
           if (payload.MAX_MESSAGE_SIZE !== undefined) {
@@ -147,6 +147,7 @@ fromEvent(Pebble, 'webviewclosed').subscribe((e) => {
       Pebble.sendAppMessage(
         {
           SHOW_DICTATION: loadShowDictation() ? 1 : 0,
+          ROTATION_MODE: mapHandler?.getRotationMode() ?? 0,
           NAV_INFO_LINE2_SIZE: navInfoLine2SizeToInt(loadNavInfoLine2Size()),
         },
         () => {},
@@ -180,7 +181,7 @@ fromEvent(Pebble, 'ready')
       Pebble.sendAppMessage(
         {
           ROUTE_MODE: mapHandler.getRouteMode(),
-          ROTATION_MODE: mapHandler.getRotationMode() ? 1 : 0,
+          ROTATION_MODE: mapHandler.getRotationMode(),
           SHOW_DICTATION: loadShowDictation() ? 1 : 0,
           NAV_INFO_LINE2_SIZE: navInfoLine2SizeToInt(loadNavInfoLine2Size()),
         },

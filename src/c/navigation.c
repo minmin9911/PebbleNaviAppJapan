@@ -21,18 +21,29 @@ static GBitmap* s_bitmap;
 static uint8_t* s_bitmap_data;
 static char s_time_text[6];
 static uint32_t s_maneuver;
+static uint8_t s_track_occupancy;
 
 static void draw_maneuver(GContext* ctx)
 {
     uint8_t direction = s_maneuver & 7;
     if (!direction) return;
+    GRect bounds = layer_get_bounds(s_map_layer);
+    const int width = bounds.size.w, height = bounds.size.h;
 #if defined(PBL_PLATFORM_GABBRO)
-    const int x = 30, y = 64;
+    const int left = 30, top = 64, right = width - 54 - 30, bottom = height - 62 - 48 - 30 - 2;
 #elif defined(PBL_PLATFORM_CHALK)
-    const int x = 18, y = 48;
+    const int left = 18, top = 48, right = width - 54 - 18, bottom = height - 62 - 48 - 20 - 2;
 #else
-    const int x = 2, y = 22;
+    const int left = 2, top = 22, right = width - 78, bottom = height - 62 - 48 - 2;
 #endif
+    // Choose the first corner with no recorded path; if every corner is
+    // occupied, preserve the original top-left placement.
+    int corner = 0;
+    for (int i = 0; i < 4; i++) {
+        if (!(s_track_occupancy & (1 << i))) { corner = i; break; }
+    }
+    const int x = (corner & 1) ? right : left;
+    const int y = (corner & 2) ? bottom : top;
     graphics_context_set_fill_color(ctx, PBL_IF_COLOR_ELSE(GColorIslamicGreen, GColorBlack));
     graphics_fill_rect(ctx, GRect(x, y, 54, 62), 4, GCornersAll);
     graphics_context_set_stroke_color(ctx, GColorWhite);
@@ -511,6 +522,8 @@ bool navigation_handle_message(DictionaryIterator* iter)
 
         if (s_chunks_received >= (int)total->value->uint32)
         {
+            Tuple* occupancy = dict_find(iter, MESSAGE_KEY_TRACK_OCCUPANCY);
+            s_track_occupancy = occupancy ? occupancy->value->uint8 : 0;
 #ifdef DEBUG_PNG
             APP_LOG(APP_LOG_LEVEL_INFO, "All %d chunks received, updating bitmap", s_chunks_received);
 #endif

@@ -15,6 +15,10 @@ static Layer* s_map_layer;
 static TextLayer* s_route_summary_layer;
 static TextLayer* s_next_step_layer;
 static TextLayer* s_waiting_layer;
+static Window* s_arrival_window;
+static TextLayer* s_arrival_text;
+static AppTimer* s_arrival_timer;
+static bool s_arrival_notified;
 static char* s_route_summary_text;
 static char* s_next_step_text;
 static uint32_t max_message_size = 2028;
@@ -24,6 +28,57 @@ static bool s_js_ready = false;
 static bool s_pending = false;
 static uint32_t s_pending_key;
 static unsigned int s_pending_val;
+
+static void arrival_vibrate(void* context)
+{
+    static uint32_t segments[] = { 600, 250, 600, 250, 1000 };
+    VibePattern pattern = { .durations = segments, .num_segments = ARRAY_LENGTH(segments) };
+    vibes_enqueue_custom_pattern(pattern);
+    s_arrival_timer = app_timer_register(15000, arrival_vibrate, NULL);
+}
+
+static void arrival_window_unload(Window* window)
+{
+    if (s_arrival_timer) {
+        app_timer_cancel(s_arrival_timer);
+        s_arrival_timer = NULL;
+    }
+    vibes_cancel();
+    text_layer_destroy(s_arrival_text);
+    s_arrival_text = NULL;
+}
+
+static void arrival_exit(ClickRecognizerRef recognizer, void* context)
+{
+    window_stack_pop_all(true);
+}
+
+static void arrival_dismiss(ClickRecognizerRef recognizer, void* context)
+{
+    window_stack_pop(true);
+}
+
+static void arrival_click_config(void* context)
+{
+    window_single_click_subscribe(BUTTON_ID_SELECT, arrival_exit);
+    window_single_click_subscribe(BUTTON_ID_BACK, arrival_dismiss);
+}
+
+static void arrival_window_load(Window* window)
+{
+    Layer* root = window_get_root_layer(window);
+    GRect bounds = layer_get_bounds(root);
+    int top = bounds.size.h / 2 - 66;
+    s_arrival_text = text_layer_create(GRect(8, top, bounds.size.w - 16, 140));
+    text_layer_set_background_color(s_arrival_text, GColorClear);
+    text_layer_set_text_color(s_arrival_text, GColorWhite);
+    text_layer_set_font(s_arrival_text, fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD));
+    text_layer_set_text_alignment(s_arrival_text, GTextAlignmentCenter);
+    text_layer_set_text(s_arrival_text, "目的地に到着！\n電池節約のため\nアプリを終了\n決定：終了\n戻る：続ける");
+    layer_add_child(root, text_layer_get_layer(s_arrival_text));
+    window_set_click_config_provider(window, arrival_click_config);
+    arrival_vibrate(NULL);
+}
 
 static int get_line2_height(void) {
     switch (s_nav_info_line2_size) {
@@ -73,6 +128,22 @@ static void inbox_received(DictionaryIterator* iter, void* ctx)
     if (navigation_handle_message(iter)) return;
     if (menu_handle_message(iter)) return;
 
+    Tuple* arrival = dict_find(iter, MESSAGE_KEY_ARRIVED);
+    if (arrival)
+    {
+        if (!arrival->value->int32)
+        {
+            s_arrival_notified = false;
+            if (window_stack_contains_window(s_arrival_window))
+                window_stack_remove(s_arrival_window, true);
+        }
+        else if (!s_arrival_notified)
+        {
+            s_arrival_notified = true;
+            window_stack_push(s_arrival_window, true);
+        }
+    }
+
     Tuple* route_mode_t = dict_find(iter, MESSAGE_KEY_ROUTE_MODE);
     if (route_mode_t)
     {
@@ -82,7 +153,7 @@ static void inbox_received(DictionaryIterator* iter, void* ctx)
     Tuple* rotation_mode_t = dict_find(iter, MESSAGE_KEY_ROTATION_MODE);
     if (rotation_mode_t)
     {
-        menu_set_rotation_mode(rotation_mode_t->value->int32 != 0);
+        menu_set_rotation_mode(rotation_mode_t->value->int32);
     }
 
     Tuple* nav_line2_size = dict_find(iter, MESSAGE_KEY_NAV_INFO_LINE2_SIZE);
@@ -314,6 +385,12 @@ static void main_window_unload(Window* window)
 static void init()
 {
     s_main_window = window_create();
+    s_arrival_window = window_create();
+    window_set_background_color(s_arrival_window, GColorBlack);
+    window_set_window_handlers(s_arrival_window, (WindowHandlers) {
+        .load = arrival_window_load,
+        .unload = arrival_window_unload,
+    });
     APP_LOG(APP_LOG_LEVEL_INFO, "Windows Created");
 
     navigation_init();
@@ -338,6 +415,7 @@ static void init()
 
 static void deinit()
 {
+    window_destroy(s_arrival_window);
     window_destroy(s_main_window);
     menu_destroy();
 }

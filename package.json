@@ -38,7 +38,9 @@
       "SHOW_DICTATION",
       "VIBRATE_PATTERN",
       "NAV_INFO_LINE2_SIZE",
-      "NAV_MANEUVER"
+      "NAV_MANEUVER",
+      "ARRIVED",
+      "TRACK_OCCUPANCY"
     ],
     "projectType": "native",
     "resources": {

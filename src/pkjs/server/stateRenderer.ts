@@ -8,6 +8,7 @@ import {
   type RouteStep,
 } from './routing.js';
 import { renderMap } from './renderer.js';
+import { trackOccupancy } from './track-occupancy.js';
 import { quantizeToPebble, quantizeToPebble2Bit } from './pebble-palette.js';
 
 let lastBearing: number | undefined;
@@ -17,6 +18,8 @@ export const USER_Y_OFFSET = 0.85;
 export interface MapState {
   currentPos: { lat: number; lng: number };
   bearing?: number;
+  smoothedHeading?: number;
+  rotationStrategy?: 'route' | 'heading';
   origin?: { lat: number; lng: number };
   dest?: { lat: number; lng: number };
   zoom: number;
@@ -24,11 +27,13 @@ export interface MapState {
   width: number;
   height: number;
   rotationMode: boolean;
+  trackSegments?: [number, number][][];
   brightness?: number;
 }
 
 export interface RenderOutput {
   pixels: Uint8Array;
+  trackOccupancy: number;
   route?: RouteResult;
   nextStep?: {
     step: RouteStep;
@@ -59,7 +64,9 @@ export async function renderForState(
   }
 
   let mapRotation: number | undefined;
-  if (s.rotationMode) {
+  if (s.rotationMode && s.rotationStrategy === 'heading') {
+    if (s.smoothedHeading != null) mapRotation = -s.smoothedHeading;
+  } else if (s.rotationMode) {
     if (nextStep && s.currentPos) {
       mapRotation = -bearingTo(s.currentPos, nextStep.step.location);
     } else if (s.bearing != null) {
@@ -134,6 +141,7 @@ export async function renderForState(
     currentPos: s.currentPos,
     bearing: s.bearing,
     route: renderRoute,
+    trackSegments: s.trackSegments,
     tiles,
     userOffsetY: renderH / 2,
     rotation: mapRotation,
@@ -146,6 +154,7 @@ export async function renderForState(
 
   return {
     pixels,
+    trackOccupancy: trackOccupancy(s.trackSegments, center, s.zoom, s.width, s.height, mapRotation, outUserOffsetY),
     route,
     nextStep,
   };

@@ -391,6 +391,10 @@
     </div>
     <button class="accordion-toggle" onclick="toggleAdvanced()" id="advanced-toggle">詳細設定</button>
     <div class="accordion-content" id="advanced-content">
+      <div class="section-title">地図の向き</div>
+      <label><input type="radio" name="map-rotation" value="north" __ROTATION_NORTH_CHECKED__ /> 北を上</label>
+      <label><input type="radio" name="map-rotation" value="route" __ROTATION_ROUTE_CHECKED__ /> 次の案内地点を上</label>
+      <label><input type="radio" name="map-rotation" value="heading" __ROTATION_HEADING_CHECKED__ /> 進行方向を上</label>
       <div class="section-title">地点検索</div>
       <label><input type="checkbox" id="search-both" __SEARCH_BOTH_CHECKED__ /> Photon の結果も常に表示する</label>
       <div class="notice">通常は OpenPOI で検索し、結果がない場合に Photon を使用します。</div>
@@ -740,6 +744,7 @@
               minimum_update_time: isNaN(mut) ? 0 : mut,
               nav_info_line2_size: nls ? nls.value : "small",
               search_both: document.getElementById("search-both").checked,
+              map_rotation: document.querySelector('input[name="map-rotation"]:checked').value,
               temporary_destination: temporaryDestination || null
           };
           document.location = "pebblejs://close#" + encodeURIComponent(JSON.stringify(payload))

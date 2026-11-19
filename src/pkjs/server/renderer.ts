@@ -12,6 +12,7 @@ export interface RenderInput {
   currentPos?: { lat: number; lng: number };
   bearing?: number;
   route?: RouteResult;
+  trackSegments?: [number, number][][];
   tiles: Array<{ buffer: Uint8Array; tx: number; ty: number }>;
   userOffsetY?: number;
   rotation?: number;
@@ -339,6 +340,13 @@ function renderMapNormal(input: RenderInput): Uint8Array {
       }
     } catch {
       /* skip failed tile */
+    }
+  }
+
+  if (input.trackSegments) {
+    for (const segment of input.trackSegments) {
+      // The upcoming route is drawn afterwards and remains clearly visible.
+      drawPolyline(buf, width, height, segment, input.zoom, vl, vt, input.isBw ? 0 : 255, 0, 0, 2);
     }
   }
 

@@ -19,6 +19,8 @@ var routing_1 = require("./server/routing");
 var helper_1 = require("./helper");
 var test_data_1 = require("./test-data");
 var japanese_1 = require("./japanese");
+var walk_track_1 = require("./walk-track");
+var heading_smoother_1 = require("./heading-smoother");
 var DEFAULT_ZOOM = 16;
 var DEFAULT_CHUNK = 2000;
 exports.RouteMode = {
@@ -46,10 +48,16 @@ var MapHandler = /** @class */ (function () {
         this.lastRenderedState = null;
         this.isBw = false;
         this.rotationMode = false;
+        this.rotationStrategy = 'route';
+        this.track = new walk_track_1.WalkTrack();
+        this.headingSmoother = new heading_smoother_1.HeadingSmoother();
         this.isEmulator = false;
         this.mapState = new rxjs_1.BehaviorSubject({});
         this.userVerticalOffset = undefined;
         this.lastVibrateStepKey = '';
+        this.arrivalSamples = 0;
+        this.arrived = false;
+        this.arrivalTimestamp = 0;
         var info = Pebble.getActiveWatchInfo();
         var w = 144;
         var h = 168;
@@ -96,6 +104,7 @@ var MapHandler = /** @class */ (function () {
                 var isManualAction = state.zoom !== _this.lastRenderedState.zoom ||
                     state.mode !== _this.lastRenderedState.mode ||
                     state.rotationMode !== _this.lastRenderedState.rotationMode ||
+                    state.rotationStrategy !== _this.lastRenderedState.rotationStrategy ||
                     JSON.stringify(state.dest) !== JSON.stringify(_this.lastRenderedState.dest) ||
                     JSON.stringify(state.origin) !== JSON.stringify(_this.lastRenderedState.origin);
                 if (!isManualAction) {
@@ -148,7 +157,8 @@ var MapHandler = /** @class */ (function () {
         // Set initial Data (load saved settings or use defaults)
         var saved = (0, helper_1.loadSettings)();
         this.rotationMode = saved.rotationMode;
-        this.mapState.next(__assign(__assign({}, this.mapState.value), { zoom: saved.zoom, mode: saved.mode, width: w, height: h, rotationMode: saved.rotationMode }));
+        this.rotationStrategy = saved.rotationStrategy === 'heading' ? 'heading' : 'route';
+        this.mapState.next(__assign(__assign({}, this.mapState.value), { zoom: saved.zoom, mode: saved.mode, width: w, height: h, rotationMode: saved.rotationMode, rotationStrategy: this.rotationStrategy }));
     }
     MapHandler.prototype.setChunkSize = function (size) {
         if (this.isEmulator)
@@ -162,7 +172,10 @@ var MapHandler = /** @class */ (function () {
     MapHandler.prototype.onSettingsChanged = function () {
         this.lastRenderTime = 0;
         this.lastRenderedState = null;
-        this.mapState.next(__assign({}, this.mapState.value));
+        var saved = (0, helper_1.loadSettings)();
+        this.rotationMode = saved.rotationMode;
+        this.rotationStrategy = saved.rotationStrategy === 'heading' ? 'heading' : 'route';
+        this.mapState.next(__assign(__assign({}, this.mapState.value), { rotationMode: this.rotationMode, rotationStrategy: this.rotationStrategy }));
     };
     MapHandler.prototype.getRouteMode = function () {
         var mode = this.mapState.value.mode;
@@ -173,24 +186,46 @@ var MapHandler = /** @class */ (function () {
         return 2;
     };
     MapHandler.prototype.getRotationMode = function () {
-        return this.rotationMode;
+        return !this.rotationMode ? 0 : this.rotationStrategy === 'heading' ? 2 : 1;
     };
     MapHandler.prototype.updatePosition = function (pos) {
         var _a;
         if (test_data_1.ENABLE_LOGS)
             console.info('updatePosition');
+        this.track.update(pos, this.mapState.value.mode);
+        var smoothedHeading = this.headingSmoother.update(pos.coords.heading, pos.coords.speed);
         var currentPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
         var route = this.existingRoute;
+        var destination = this.mapState.value.dest;
+        if (route && destination && !this.arrived) {
+            var accuracy = pos.coords.accuracy;
+            var distance = (0, routing_1.haversine)(currentPos.lat, currentPos.lng, destination.lat, destination.lng);
+            // Do not treat a low-quality fix as proof of arrival. Require two fixes
+            // inside the arrival radius to reduce a single GPS jump triggering it.
+            if (isFinite(accuracy) && accuracy <= 30 && distance <= 30) {
+                if (isFinite(pos.timestamp) && pos.timestamp > this.arrivalTimestamp) {
+                    this.arrivalTimestamp = pos.timestamp;
+                    if (++this.arrivalSamples >= 2)
+                        this.arrived = true;
+                }
+            }
+            else {
+                this.arrivalSamples = 0;
+            }
+        }
         if (route && this.mapState.value.dest) {
             var nextStep = (0, routing_1.findNextStep)(route, currentPos) || undefined;
             // Guidance is independent of map rendering and its minimum interval.
             this.sendRouteToWatch({ route: route, nextStep: nextStep }, currentPos);
         }
-        this.mapState.next(__assign(__assign({}, this.mapState.value), { currentPos: currentPos, bearing: (_a = pos.coords.heading) !== null && _a !== void 0 ? _a : undefined }));
+        this.mapState.next(__assign(__assign({}, this.mapState.value), { currentPos: currentPos, bearing: (_a = pos.coords.heading) !== null && _a !== void 0 ? _a : undefined, smoothedHeading: smoothedHeading, trackSegments: this.track.getSegments() }));
     };
     MapHandler.prototype.selectRoute = function (destination) {
         if (test_data_1.ENABLE_LOGS)
             console.info('selectRoute');
+        this.arrivalSamples = 0;
+        this.arrived = false;
+        this.arrivalTimestamp = 0;
         this.clearManeuver();
         this.lastVibrateStepKey = '';
         this.existingRoute = undefined;
@@ -207,6 +242,9 @@ var MapHandler = /** @class */ (function () {
     MapHandler.prototype.resetRoute = function () {
         if (test_data_1.ENABLE_LOGS)
             console.info('resetRoute');
+        this.arrivalSamples = 0;
+        this.arrived = false;
+        this.arrivalTimestamp = 0;
         this.clearManeuver();
         this.lastVibrateStepKey = '';
         this.existingRoute = undefined;
@@ -216,19 +254,22 @@ var MapHandler = /** @class */ (function () {
         console.log('setMode', mode);
         var name = ROUTE_MODE_NAMES[mode];
         if (name) {
+            this.track.setMode(name);
             this.clearManeuver();
             this.existingRoute = undefined;
-            this.mapState.next(__assign(__assign({}, this.mapState.value), { mode: name }));
+            this.mapState.next(__assign(__assign({}, this.mapState.value), { mode: name, trackSegments: this.track.getSegments() }));
             var s = this.mapState.value;
-            (0, helper_1.saveSettings)({ zoom: s.zoom, mode: name, rotationMode: this.rotationMode });
+            (0, helper_1.saveSettings)({ zoom: s.zoom, mode: name, rotationMode: this.rotationMode, rotationStrategy: this.rotationStrategy });
         }
     };
-    MapHandler.prototype.setRotationMode = function (enabled) {
-        console.log('setRotationMode', enabled);
-        this.rotationMode = enabled;
-        this.mapState.next(__assign(__assign({}, this.mapState.value), { rotationMode: enabled }));
+    MapHandler.prototype.setRotationMode = function (value) {
+        var selected = value === 1 || value === 2 ? value : 0;
+        this.rotationMode = selected !== 0;
+        if (selected !== 0)
+            this.rotationStrategy = selected === 2 ? 'heading' : 'route';
+        this.mapState.next(__assign(__assign({}, this.mapState.value), { rotationMode: this.rotationMode, rotationStrategy: this.rotationStrategy }));
         var s = this.mapState.value;
-        (0, helper_1.saveSettings)({ zoom: s.zoom, mode: s.mode, rotationMode: enabled });
+        (0, helper_1.saveSettings)({ zoom: s.zoom, mode: s.mode, rotationMode: this.rotationMode, rotationStrategy: this.rotationStrategy });
     };
     MapHandler.prototype.zoom = function (zoom) {
         if (test_data_1.ENABLE_LOGS)
@@ -237,10 +278,10 @@ var MapHandler = /** @class */ (function () {
         var newZoom = state.zoom ? state.zoom + zoom : DEFAULT_ZOOM;
         newZoom = Math.max(1, Math.min(18, newZoom));
         this.mapState.next(__assign(__assign({}, state), { zoom: newZoom }));
-        (0, helper_1.saveSettings)({ zoom: newZoom, mode: state.mode, rotationMode: this.rotationMode });
+        (0, helper_1.saveSettings)({ zoom: newZoom, mode: state.mode, rotationMode: this.rotationMode, rotationStrategy: this.rotationStrategy });
     };
     MapHandler.prototype.clearManeuver = function () {
-        this.pendingGuidance = { dict: { NAV_MANEUVER: 0 } };
+        this.pendingGuidance = { dict: { NAV_MANEUVER: 0, ARRIVED: 0 } };
         this.flushMessages();
     };
     MapHandler.prototype.canRecalc = function () {
@@ -259,10 +300,10 @@ var MapHandler = /** @class */ (function () {
             ? (0, routing_1.findNextStep)(renderOutput.route, latestPos) || undefined
             : undefined;
         this.sendRouteToWatch({ route: renderOutput.route, nextStep: nextStep }, latestPos);
-        this.queueBitmap(renderOutput.pixels);
+        this.queueBitmap(renderOutput.pixels, renderOutput.trackOccupancy);
     };
-    MapHandler.prototype.queueBitmap = function (pixels) {
-        this.pendingPixels = pixels;
+    MapHandler.prototype.queueBitmap = function (pixels, occupancy) {
+        this.pendingPixels = { pixels: pixels, occupancy: occupancy };
         this.flushMessages();
     };
     MapHandler.prototype.flushMessages = function () {
@@ -291,15 +332,16 @@ var MapHandler = /** @class */ (function () {
             return;
         }
         if (this.pendingPixels) {
-            var pixels = this.pendingPixels;
+            var image = this.pendingPixels;
             this.pendingPixels = undefined;
-            this.sendBitmapToWatch(pixels);
+            this.sendBitmapToWatch(image.pixels, image.occupancy);
         }
     };
-    MapHandler.prototype.sendBitmapToWatch = function (pixels) {
+    MapHandler.prototype.sendBitmapToWatch = function (pixels, occupancy) {
         var _this = this;
         this.sending = true;
-        var chunkSize = this.chunk_size;
+        // Reserve dictionary space for the final chunk's occupancy mask.
+        var chunkSize = Math.max(1, this.chunk_size - 16);
         var compressed;
         try {
             if (test_data_1.ENABLE_LOGS)
@@ -345,11 +387,7 @@ var MapHandler = /** @class */ (function () {
             }
             if (test_data_1.ENABLE_LOGS)
                 console.log('Sending chunk ' + index + '/' + totalChunks + ' (' + bytes.length + ' bytes)');
-            Pebble.sendAppMessage({
-                IMAGE_CHUNK_INDEX: index,
-                IMAGE_CHUNKS_TOTAL: totalChunks,
-                IMAGE_CHUNK_DATA: bytes,
-            }, function () {
+            Pebble.sendAppMessage(__assign({ IMAGE_CHUNK_INDEX: index, IMAGE_CHUNKS_TOTAL: totalChunks, IMAGE_CHUNK_DATA: bytes }, (index === totalChunks - 1 ? { TRACK_OCCUPANCY: occupancy } : {})), function () {
                 sendChunk(index + 1);
                 if (test_data_1.ENABLE_LOGS)
                     console.log('Chunk ' + index + ' acked');
@@ -372,6 +410,7 @@ var MapHandler = /** @class */ (function () {
     };
     MapHandler.prototype.sendRouteToWatch = function (output, currentPos) {
         var dict = {};
+        dict.ARRIVED = this.arrived ? 1 : 0;
         var units = (0, helper_1.loadUnits)();
         dict.NAV_MANEUVER = 0;
         var vibrationKey;

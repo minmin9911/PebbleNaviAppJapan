@@ -9,6 +9,7 @@ import {
   loadExperimentalEnabled,
   saveExperimentalEnabled,
   loadSettings,
+  saveSettings as saveNavSettings,
   loadBrightness,
   saveBrightness,
   loadShowDestinationHint,
@@ -35,7 +36,12 @@ export function buildSettings(userLat?: number, userLng?: number): string {
   const minUpdateTime = loadMinimumUpdateTime();
   const navInfoLine2Size = loadNavInfoLine2Size();
 
+  const navSettings = loadSettings();
+  const rotation = !navSettings.rotationMode ? 'north' : navSettings.rotationStrategy === 'heading' ? 'heading' : 'route';
   let html = SETTINGS_HTML;
+  html = html.replace('__ROTATION_NORTH_CHECKED__', rotation === 'north' ? ' checked' : '');
+  html = html.replace('__ROTATION_ROUTE_CHECKED__', rotation === 'route' ? ' checked' : '');
+  html = html.replace('__ROTATION_HEADING_CHECKED__', rotation === 'heading' ? ' checked' : '');
   html = html.replace('__SEARCH_BOTH_CHECKED__', loadSearchBoth() ? ' checked' : '');
   html = html.replace('__DESTINATIONS__', JSON.stringify(destinations));
   html = html.replace('__UNITS_METRIC_CHECKED__', units === 'metric' ? ' checked' : '');
@@ -59,6 +65,12 @@ export function buildSettings(userLat?: number, userLng?: number): string {
 export function saveSettings(response: string): Destination | undefined {
   try {
     const data = JSON.parse(decodeURIComponent(response));
+    if (data.map_rotation === 'north' || data.map_rotation === 'route' || data.map_rotation === 'heading') {
+      const nav = loadSettings();
+      nav.rotationMode = data.map_rotation !== 'north';
+      if (data.map_rotation !== 'north') nav.rotationStrategy = data.map_rotation;
+      saveNavSettings(nav);
+    }
     if (typeof data.search_both === 'boolean') saveSearchBoth(data.search_both);
     if (data.destinations) {
       saveDestinations(data.destinations);

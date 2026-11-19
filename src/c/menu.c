@@ -15,7 +15,7 @@ static bool s_backlight_on;
 static char s_backlight_label[32];
 static RouteMode s_route_mode;
 static char s_route_label[32];
-static bool s_rotation_mode;
+static int s_rotation_mode;
 static char s_rotation_label[32];
 
 static int s_selected_index;
@@ -47,7 +47,7 @@ static void update_route_label(void)
 static void update_rotation_label(void)
 {
     snprintf(s_rotation_label, sizeof(s_rotation_label),
-             "地図回転: %s", s_rotation_mode ? "オン" : "オフ");
+             "地図: %s", s_rotation_mode == 2 ? "進行方向" : s_rotation_mode == 1 ? "案内方向" : "北固定");
 }
 
 static void draw_about(GContext* ctx, GRect bounds)
@@ -370,9 +370,9 @@ void menu_set_route_mode(RouteMode mode)
     }
 }
 
-void menu_set_rotation_mode(bool enabled)
+void menu_set_rotation_mode(int mode)
 {
-    s_rotation_mode = enabled;
+    s_rotation_mode = (mode >= 0 && mode <= 2) ? mode : 0;
     update_rotation_label();
     if (s_mode == MODE_MAIN_MENU)
     {
@@ -454,7 +454,7 @@ bool menu_handle_select(void)
 
     if (s_mode == MODE_MAIN_MENU)
     {
-        static const int slot_noroute[5] = {0, 2, 3, 4, 5};
+        static const int slot_noroute[6] = {0, 2, 3, 4, 5, 6};
         int slot = s_has_route ? s_selected_index : slot_noroute[s_selected_index];
 
             switch (slot)
@@ -485,9 +485,9 @@ bool menu_handle_select(void)
                     layer_mark_dirty(s_menu_layer);
                     break;
                 case 5:
-                    s_rotation_mode = !s_rotation_mode;
+                    s_rotation_mode = (s_rotation_mode + 1) % 3;
                     update_rotation_label();
-                    if (s_send_cb) s_send_cb(MESSAGE_KEY_ROTATION_MODE, s_rotation_mode ? 1 : 0);
+                    if (s_send_cb) s_send_cb(MESSAGE_KEY_ROTATION_MODE, s_rotation_mode);
                     layer_mark_dirty(s_menu_layer);
                     break;
                 default:

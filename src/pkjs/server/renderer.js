@@ -220,6 +220,13 @@ function renderMapNormal(input) {
             /* skip failed tile */
         }
     }
+    if (input.trackSegments) {
+        for (var _d = 0, _e = input.trackSegments; _d < _e.length; _d++) {
+            var segment = _e[_d];
+            // The upcoming route is drawn afterwards and remains clearly visible.
+            drawPolyline(buf, width, height, segment, input.zoom, vl, vt, input.isBw ? 0 : 255, 0, 0, 2);
+        }
+    }
     if (input.route) {
         var coords = input.route.coordinates;
         if (coords.length > 0) {

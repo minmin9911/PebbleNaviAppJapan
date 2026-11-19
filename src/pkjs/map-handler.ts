@@ -12,7 +12,7 @@ import {
 } from 'rxjs';
 import { MapState, renderForState, RenderOutput } from './server/stateRenderer';
 import { Destination } from './index';
-import { distanceToRoute, findNextStep, RouteResult, routeProgress } from './server/routing';
+import { distanceToRoute, findNextStep, haversine, RouteResult, routeProgress } from './server/routing';
 import {
   encodeAdaptive,
   loadExperimentalEnabled,
@@ -27,6 +27,8 @@ import {
 } from './helper';
 import { ENABLE_LOGS } from './test-data';
 import { japaneseDirection, truncateUtf8 } from './japanese';
+import { WalkTrack } from './walk-track';
+import { HeadingSmoother } from './heading-smoother';
 
 type PartialMapState = Partial<MapState>;
 const DEFAULT_ZOOM = 16;
@@ -54,16 +56,22 @@ export class MapHandler {
   private guidanceSending = false;
   private inFlightVibrationKey: string | undefined;
   private pendingGuidance: { dict: Record<string, any>; vibrationKey?: string } | undefined;
-  private pendingPixels: Uint8Array | undefined;
+  private pendingPixels: { pixels: Uint8Array; occupancy: number } | undefined;
   private lastRecalc = 0;
   private lastRenderTime = 0;
   private lastRenderedState: MapState | null = null;
   private isBw = false;
   private rotationMode = false;
+  private rotationStrategy: 'route' | 'heading' = 'route';
+  private readonly track = new WalkTrack();
+  private readonly headingSmoother = new HeadingSmoother();
   private isEmulator = false;
   private readonly mapState = new BehaviorSubject<PartialMapState>({});
   private userVerticalOffset: number | undefined = undefined;
   private lastVibrateStepKey = '';
+  private arrivalSamples = 0;
+  private arrived = false;
+  private arrivalTimestamp = 0;
 
   constructor(destroyApp: Observable<void>) {
     const info = Pebble.getActiveWatchInfo();
@@ -123,6 +131,7 @@ export class MapHandler {
               state.zoom !== this.lastRenderedState.zoom ||
               state.mode !== this.lastRenderedState.mode ||
               state.rotationMode !== this.lastRenderedState.rotationMode ||
+              state.rotationStrategy !== this.lastRenderedState.rotationStrategy ||
               JSON.stringify(state.dest) !== JSON.stringify(this.lastRenderedState.dest) ||
               JSON.stringify(state.origin) !== JSON.stringify(this.lastRenderedState.origin);
 
@@ -201,6 +210,7 @@ export class MapHandler {
     // Set initial Data (load saved settings or use defaults)
     const saved = loadSettings();
     this.rotationMode = saved.rotationMode;
+    this.rotationStrategy = saved.rotationStrategy === 'heading' ? 'heading' : 'route';
     this.mapState.next({
       ...this.mapState.value,
       zoom: saved.zoom,
@@ -208,6 +218,7 @@ export class MapHandler {
       width: w,
       height: h,
       rotationMode: saved.rotationMode,
+      rotationStrategy: this.rotationStrategy,
     });
   }
 
@@ -221,8 +232,13 @@ export class MapHandler {
   public onSettingsChanged(): void {
     this.lastRenderTime = 0;
     this.lastRenderedState = null;
+    const saved = loadSettings();
+    this.rotationMode = saved.rotationMode;
+    this.rotationStrategy = saved.rotationStrategy === 'heading' ? 'heading' : 'route';
     this.mapState.next({
       ...this.mapState.value,
+      rotationMode: this.rotationMode,
+      rotationStrategy: this.rotationStrategy,
     });
   }
 
@@ -233,15 +249,32 @@ export class MapHandler {
     return 2;
   }
 
-  public getRotationMode(): boolean {
-    return this.rotationMode;
+  public getRotationMode(): number {
+    return !this.rotationMode ? 0 : this.rotationStrategy === 'heading' ? 2 : 1;
   }
 
   public updatePosition(pos: GeolocationPosition): void {
     if (ENABLE_LOGS) console.info('updatePosition');
 
+    this.track.update(pos, this.mapState.value.mode);
+    const smoothedHeading = this.headingSmoother.update(pos.coords.heading, pos.coords.speed);
     const currentPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
     const route = this.existingRoute;
+    const destination = this.mapState.value.dest;
+    if (route && destination && !this.arrived) {
+      const accuracy = pos.coords.accuracy;
+      const distance = haversine(currentPos.lat, currentPos.lng, destination.lat, destination.lng);
+      // Do not treat a low-quality fix as proof of arrival. Require two fixes
+      // inside the arrival radius to reduce a single GPS jump triggering it.
+      if (isFinite(accuracy) && accuracy <= 30 && distance <= 30) {
+        if (isFinite(pos.timestamp) && pos.timestamp > this.arrivalTimestamp) {
+          this.arrivalTimestamp = pos.timestamp;
+          if (++this.arrivalSamples >= 2) this.arrived = true;
+        }
+      } else {
+        this.arrivalSamples = 0;
+      }
+    }
     if (route && this.mapState.value.dest) {
       const nextStep = findNextStep(route, currentPos) || undefined;
       // Guidance is independent of map rendering and its minimum interval.
@@ -251,12 +284,17 @@ export class MapHandler {
       ...this.mapState.value,
       currentPos,
       bearing: pos.coords.heading ?? undefined,
+      smoothedHeading,
+      trackSegments: this.track.getSegments(),
     });
   }
 
   public selectRoute(destination: Destination): void {
     if (ENABLE_LOGS) console.info('selectRoute');
 
+    this.arrivalSamples = 0;
+    this.arrived = false;
+    this.arrivalTimestamp = 0;
     this.clearManeuver();
     this.lastVibrateStepKey = '';
     this.existingRoute = undefined;
@@ -280,6 +318,9 @@ export class MapHandler {
   public resetRoute(): void {
     if (ENABLE_LOGS) console.info('resetRoute');
 
+    this.arrivalSamples = 0;
+    this.arrived = false;
+    this.arrivalTimestamp = 0;
     this.clearManeuver();
     this.lastVibrateStepKey = '';
     this.existingRoute = undefined;
@@ -295,26 +336,26 @@ export class MapHandler {
 
     const name = ROUTE_MODE_NAMES[mode];
     if (name) {
+      this.track.setMode(name);
       this.clearManeuver();
       this.existingRoute = undefined;
       this.mapState.next({
         ...this.mapState.value,
         mode: name,
+        trackSegments: this.track.getSegments(),
       });
       const s = this.mapState.value;
-      saveSettings({ zoom: s.zoom!, mode: name, rotationMode: this.rotationMode });
+      saveSettings({ zoom: s.zoom!, mode: name, rotationMode: this.rotationMode, rotationStrategy: this.rotationStrategy });
     }
   }
 
-  public setRotationMode(enabled: boolean): void {
-    console.log('setRotationMode', enabled);
-    this.rotationMode = enabled;
-    this.mapState.next({
-      ...this.mapState.value,
-      rotationMode: enabled,
-    });
+  public setRotationMode(value: number): void {
+    const selected = value === 1 || value === 2 ? value : 0;
+    this.rotationMode = selected !== 0;
+    if (selected !== 0) this.rotationStrategy = selected === 2 ? 'heading' : 'route';
+    this.mapState.next({ ...this.mapState.value, rotationMode: this.rotationMode, rotationStrategy: this.rotationStrategy });
     const s = this.mapState.value;
-    saveSettings({ zoom: s.zoom!, mode: s.mode!, rotationMode: enabled });
+    saveSettings({ zoom: s.zoom!, mode: s.mode!, rotationMode: this.rotationMode, rotationStrategy: this.rotationStrategy });
   }
 
   public zoom(zoom: number): void {
@@ -329,11 +370,11 @@ export class MapHandler {
       ...state,
       zoom: newZoom,
     });
-    saveSettings({ zoom: newZoom, mode: state.mode!, rotationMode: this.rotationMode });
+    saveSettings({ zoom: newZoom, mode: state.mode!, rotationMode: this.rotationMode, rotationStrategy: this.rotationStrategy });
   }
 
   private clearManeuver(): void {
-    this.pendingGuidance = { dict: { NAV_MANEUVER: 0 } };
+    this.pendingGuidance = { dict: { NAV_MANEUVER: 0, ARRIVED: 0 } };
     this.flushMessages();
   }
 
@@ -357,11 +398,11 @@ export class MapHandler {
       ? findNextStep(renderOutput.route, latestPos) || undefined
       : undefined;
     this.sendRouteToWatch({ route: renderOutput.route, nextStep }, latestPos);
-    this.queueBitmap(renderOutput.pixels);
+    this.queueBitmap(renderOutput.pixels, renderOutput.trackOccupancy);
   }
 
-  private queueBitmap(pixels: Uint8Array): void {
-    this.pendingPixels = pixels;
+  private queueBitmap(pixels: Uint8Array, occupancy: number): void {
+    this.pendingPixels = { pixels, occupancy };
     this.flushMessages();
   }
 
@@ -388,16 +429,17 @@ export class MapHandler {
       return;
     }
     if (this.pendingPixels) {
-      const pixels = this.pendingPixels;
+      const image = this.pendingPixels;
       this.pendingPixels = undefined;
-      this.sendBitmapToWatch(pixels);
+      this.sendBitmapToWatch(image.pixels, image.occupancy);
     }
   }
 
-  private sendBitmapToWatch(pixels: Uint8Array): void {
+  private sendBitmapToWatch(pixels: Uint8Array, occupancy: number): void {
     this.sending = true;
 
-    const chunkSize = this.chunk_size;
+    // Reserve dictionary space for the final chunk's occupancy mask.
+    const chunkSize = Math.max(1, this.chunk_size - 16);
     let compressed: Uint8Array;
     try {
       if (ENABLE_LOGS) console.time('compress');
@@ -451,6 +493,7 @@ export class MapHandler {
           IMAGE_CHUNK_INDEX: index,
           IMAGE_CHUNKS_TOTAL: totalChunks,
           IMAGE_CHUNK_DATA: bytes,
+          ...(index === totalChunks - 1 ? { TRACK_OCCUPANCY: occupancy } : {}),
         },
         () => {
           sendChunk(index + 1);
@@ -479,6 +522,7 @@ export class MapHandler {
 
   private sendRouteToWatch(output: Pick<RenderOutput, 'route' | 'nextStep'>, currentPos?: { lat: number; lng: number }): void {
     const dict: Record<string, any> = {};
+    dict.ARRIVED = this.arrived ? 1 : 0;
     const units = loadUnits();
     dict.NAV_MANEUVER = 0;
     let vibrationKey: string | undefined;

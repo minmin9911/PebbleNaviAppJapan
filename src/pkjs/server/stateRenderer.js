@@ -52,6 +52,7 @@ exports.renderForState = renderForState;
 var osm_js_1 = require("./osm.js");
 var routing_js_1 = require("./routing.js");
 var renderer_js_1 = require("./renderer.js");
+var track_occupancy_js_1 = require("./track-occupancy.js");
 var pebble_palette_js_1 = require("./pebble-palette.js");
 var lastBearing;
 exports.USER_Y_OFFSET = 0.85;
@@ -90,7 +91,11 @@ function renderForState(s_1, existingRoute_1) {
                     if (s.bearing != null) {
                         lastBearing = s.bearing;
                     }
-                    if (s.rotationMode) {
+                    if (s.rotationMode && s.rotationStrategy === 'heading') {
+                        if (s.smoothedHeading != null)
+                            mapRotation = -s.smoothedHeading;
+                    }
+                    else if (s.rotationMode) {
                         if (nextStep && s.currentPos) {
                             mapRotation = -(0, routing_js_1.bearingTo)(s.currentPos, nextStep.step.location);
                         }
@@ -157,6 +162,7 @@ function renderForState(s_1, existingRoute_1) {
                         currentPos: s.currentPos,
                         bearing: s.bearing,
                         route: renderRoute,
+                        trackSegments: s.trackSegments,
                         tiles: tiles,
                         userOffsetY: renderH / 2,
                         rotation: mapRotation,
@@ -167,6 +173,7 @@ function renderForState(s_1, existingRoute_1) {
                         : (0, pebble_palette_js_1.quantizeToPebble)(rgba, s.width, s.height).pixels;
                     return [2 /*return*/, {
                             pixels: pixels,
+                            trackOccupancy: (0, track_occupancy_js_1.trackOccupancy)(s.trackSegments, center, s.zoom, s.width, s.height, mapRotation, outUserOffsetY),
                             route: route,
                             nextStep: nextStep,
                         }];

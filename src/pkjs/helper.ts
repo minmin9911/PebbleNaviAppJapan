@@ -25,6 +25,7 @@ export interface NavSettings {
   zoom: number;
   mode: string;
   rotationMode: boolean;
+  rotationStrategy?: 'route' | 'heading';
 }
 
 export function loadSettings(): NavSettings {
