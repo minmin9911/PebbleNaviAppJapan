@@ -134,10 +134,26 @@ function drawPolyline(
     const p = worldPixel(lat, lng, zoom);
     const x = Math.round(p.wx - vl);
     const y = Math.round(p.wy - vt);
-    const onScreen =
-      (px >= 0 && px < w && py >= 0 && py < h) || (x >= 0 && x < w && y >= 0 && y < h);
-    if (onScreen) {
-      drawThickLine(buf, w, h, px, py, x, y, cr, cg, cb, thickness);
+    // Clip to the viewport before rasterizing: a crossing line can have both
+    // endpoints outside, and raw GPS jumps may otherwise be millions of pixels.
+    const margin = Math.floor(thickness / 2);
+    const dx = x - px, dy = y - py;
+    const edges = [-dx, dx, -dy, dy];
+    const q = [px + margin, w - 1 + margin - px, py + margin, h - 1 + margin - py];
+    let lo = 0, hi = 1;
+    let visible = true;
+    for (let side = 0; side < 4; side++) {
+      if (edges[side] === 0) {
+        if (q[side] < 0) { visible = false; break; }
+      } else {
+        const t = q[side] / edges[side];
+        if (edges[side] < 0) lo = Math.max(lo, t); else hi = Math.min(hi, t);
+        if (lo > hi) { visible = false; break; }
+      }
+    }
+    if (visible) {
+      drawThickLine(buf, w, h, Math.round(px + lo * dx), Math.round(py + lo * dy),
+        Math.round(px + hi * dx), Math.round(py + hi * dy), cr, cg, cb, thickness);
     }
     px = x;
     py = y;
@@ -467,7 +483,7 @@ function renderMapRotated(input: RenderInput): Uint8Array {
 }
 
 export function renderMap(input: RenderInput): Uint8Array {
-  if (input.rotation != null && input.rotation !== 0) {
+  if (input.rotation != null) {
     return renderMapRotated(input);
   }
   return renderMapNormal(input);

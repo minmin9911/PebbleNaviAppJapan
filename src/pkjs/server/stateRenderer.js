@@ -58,12 +58,12 @@ var lastBearing;
 exports.USER_Y_OFFSET = 0.85;
 function renderForState(s_1, existingRoute_1) {
     return __awaiter(this, arguments, void 0, function (s, existingRoute, isBw, userVerticalOffset) {
-        var center, route, _a, _b, nextStep, ns, mapRotation, outUserOffsetY, renderW, renderH, cosA, sinA, maxDY, centerPx, vl, vt, tx0, ty0, tx1, ty1, tilePromises, _loop_1, tx, tileResults, tiles, renderRoute, prog, ahead, rgba, pixels;
-        var _c;
+        var center, route, _a, _b, nextStep, ns, mapRotation, outUserOffsetY, renderW, renderH, cosA, sinA, maxDY, centerPx, vl, vt, tx0, ty0, tx1, ty1, tilePromises, _loop_1, tx, tileResults, tiles, renderRoute, prog, ahead, displayTrack, lastSegment, rgba, pixels;
+        var _c, _d;
         if (isBw === void 0) { isBw = false; }
         if (userVerticalOffset === void 0) { userVerticalOffset = exports.USER_Y_OFFSET; }
-        return __generator(this, function (_d) {
-            switch (_d.label) {
+        return __generator(this, function (_e) {
+            switch (_e.label) {
                 case 0:
                     center = s.currentPos || s.origin;
                     if (!(existingRoute !== null && existingRoute !== void 0)) return [3 /*break*/, 1];
@@ -73,14 +73,14 @@ function renderForState(s_1, existingRoute_1) {
                     if (!(s.dest && s.origin)) return [3 /*break*/, 3];
                     return [4 /*yield*/, (0, routing_js_1.fetchRoute)(s.origin, s.dest, s.mode)];
                 case 2:
-                    _b = ((_c = (_d.sent())) !== null && _c !== void 0 ? _c : undefined);
+                    _b = ((_c = (_e.sent())) !== null && _c !== void 0 ? _c : undefined);
                     return [3 /*break*/, 4];
                 case 3:
                     _b = undefined;
-                    _d.label = 4;
+                    _e.label = 4;
                 case 4:
                     _a = (_b);
-                    _d.label = 5;
+                    _e.label = 5;
                 case 5:
                     route = _a;
                     if (route && s.currentPos) {
@@ -136,7 +136,7 @@ function renderForState(s_1, existingRoute_1) {
                     }
                     return [4 /*yield*/, Promise.all(tilePromises)];
                 case 6:
-                    tileResults = _d.sent();
+                    tileResults = _e.sent();
                     tiles = tileResults.filter(function (t) { return t !== null; });
                     renderRoute = route;
                     if (route && s.currentPos) {
@@ -148,6 +148,12 @@ function renderForState(s_1, existingRoute_1) {
                                 renderRoute = __assign(__assign({}, route), { coordinates: ahead, distance: route.distance - prog.cumDist, duration: route.duration * ((route.distance - prog.cumDist) / route.distance) });
                             }
                         }
+                    }
+                    displayTrack = (_d = s.trackSegments) === null || _d === void 0 ? void 0 : _d.map(function (segment) { return segment.slice(); });
+                    if (s.mode === 'walking' && s.trackCanConnect && displayTrack && displayTrack.length && s.currentPos) {
+                        lastSegment = displayTrack[displayTrack.length - 1];
+                        if (lastSegment.length)
+                            lastSegment.push([s.currentPos.lng, s.currentPos.lat]);
                     }
                     rgba = (0, renderer_js_1.renderMap)({
                         width: renderW,
@@ -162,7 +168,7 @@ function renderForState(s_1, existingRoute_1) {
                         currentPos: s.currentPos,
                         bearing: s.bearing,
                         route: renderRoute,
-                        trackSegments: s.trackSegments,
+                        trackSegments: displayTrack,
                         tiles: tiles,
                         userOffsetY: renderH / 2,
                         rotation: mapRotation,
@@ -173,7 +179,7 @@ function renderForState(s_1, existingRoute_1) {
                         : (0, pebble_palette_js_1.quantizeToPebble)(rgba, s.width, s.height).pixels;
                     return [2 /*return*/, {
                             pixels: pixels,
-                            trackOccupancy: (0, track_occupancy_js_1.trackOccupancy)(s.trackSegments, center, s.zoom, s.width, s.height, mapRotation, outUserOffsetY),
+                            trackOccupancy: (0, track_occupancy_js_1.trackOccupancy)(displayTrack, center, s.zoom, s.width, s.height, mapRotation, outUserOffsetY),
                             route: route,
                             nextStep: nextStep,
                         }];

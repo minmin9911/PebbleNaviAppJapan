@@ -18,17 +18,46 @@ var WalkTrack = /** @class */ (function () {
             this.last = undefined;
             this.smooth = undefined;
             this.pending = [];
+            this.lastReceiptTime = undefined;
+            this.lastSourceTime = undefined;
+            this.lastClockTime = undefined;
             this.walking = walking;
         }
     };
     WalkTrack.prototype.update = function (pos, mode) {
+        var _a, _b, _c;
         this.setMode(mode);
         if (!this.walking)
             return;
         var c = pos.coords;
-        if (!isFinite(c.latitude) || !isFinite(c.longitude) || Math.abs(c.latitude) > 90 || Math.abs(c.longitude) > 180 || !isFinite(c.accuracy) || c.accuracy < 0 || c.accuracy > 30 || !isFinite(pos.timestamp))
+        if (!c || typeof c.latitude !== 'number' || typeof c.longitude !== 'number' || !isFinite(c.latitude) || !isFinite(c.longitude) || Math.abs(c.latitude) > 90 || Math.abs(c.longitude) > 180)
             return;
-        var point = { lat: c.latitude, lng: c.longitude, time: pos.timestamp };
+        // Some providers omit accuracy or timestamps. Missing metadata should not
+        // silently prevent the trail from ever starting. Clearly poor fixes are
+        // still rejected; jumps are also guarded below by the movement filter.
+        var accuracy = typeof c.accuracy === 'number' && isFinite(c.accuracy) && c.accuracy >= 0 ? c.accuracy : undefined;
+        if (accuracy !== undefined && accuracy > 100)
+            return;
+        var receipt = Date.now();
+        var sourceTime = typeof pos.timestamp === 'number' && isFinite(pos.timestamp) && pos.timestamp > 0 ? pos.timestamp : undefined;
+        var time;
+        if (!this.last) {
+            time = sourceTime !== undefined ? sourceTime : receipt;
+        }
+        else if (sourceTime !== undefined && this.lastSourceTime !== undefined && sourceTime > this.lastSourceTime) {
+            time = ((_a = this.lastClockTime) !== null && _a !== void 0 ? _a : this.last.time) + (sourceTime - this.lastSourceTime);
+        }
+        else {
+            // A repeated provider timestamp is not proof that the coordinates are
+            // unchanged. Use receipt time for changed samples; discard duplicates.
+            if (c.latitude === this.last.lat && c.longitude === this.last.lng)
+                return;
+            time = ((_b = this.lastClockTime) !== null && _b !== void 0 ? _b : this.last.time) + Math.max(1000, receipt - ((_c = this.lastReceiptTime) !== null && _c !== void 0 ? _c : receipt));
+        }
+        this.lastReceiptTime = receipt;
+        this.lastSourceTime = sourceTime;
+        this.lastClockTime = time;
+        var point = { lat: c.latitude, lng: c.longitude, time: time };
         if (!this.last)
             return this.start(point);
         var elapsed = (point.time - this.last.time) / 1000;
@@ -38,7 +67,7 @@ var WalkTrack = /** @class */ (function () {
         if (elapsed >= 300 && dist >= 100)
             return this.start(point);
         var speed = dist / elapsed;
-        if (speed > 3 && !(speed <= 4 && c.accuracy <= 25)) {
+        if (speed > 3 && !(speed <= 4 && accuracy !== undefined && accuracy <= 25)) {
             // Re-anchor only after several coherent fixes, never drawing a line to
             // a suspicious location. This also allows recovery after a GPS jump.
             var tail = this.pending[this.pending.length - 1];
@@ -57,6 +86,9 @@ var WalkTrack = /** @class */ (function () {
         var previous = this.smooth;
         this.smooth = { lat: previous.lat * 0.35 + point.lat * 0.65, lng: previous.lng * 0.35 + point.lng * 0.65, time: point.time };
         this.add(this.smooth);
+    };
+    WalkTrack.prototype.hasCurrentSegment = function () {
+        return this.walking && this.last !== undefined;
     };
     WalkTrack.prototype.getSegments = function () {
         return this.walking ? this.segments.map(function (segment) { return segment.slice(); }) : [];

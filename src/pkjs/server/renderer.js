@@ -85,9 +85,35 @@ function drawPolyline(buf, w, h, coords, zoom, vl, vt, cr, cg, cb, thickness) {
         var p = (0, osm_js_1.worldPixel)(lat, lng, zoom);
         var x = Math.round(p.wx - vl);
         var y = Math.round(p.wy - vt);
-        var onScreen = (px >= 0 && px < w && py >= 0 && py < h) || (x >= 0 && x < w && y >= 0 && y < h);
-        if (onScreen) {
-            drawThickLine(buf, w, h, px, py, x, y, cr, cg, cb, thickness);
+        // Clip to the viewport before rasterizing: a crossing line can have both
+        // endpoints outside, and raw GPS jumps may otherwise be millions of pixels.
+        var margin = Math.floor(thickness / 2);
+        var dx = x - px, dy = y - py;
+        var edges = [-dx, dx, -dy, dy];
+        var q = [px + margin, w - 1 + margin - px, py + margin, h - 1 + margin - py];
+        var lo = 0, hi = 1;
+        var visible = true;
+        for (var side = 0; side < 4; side++) {
+            if (edges[side] === 0) {
+                if (q[side] < 0) {
+                    visible = false;
+                    break;
+                }
+            }
+            else {
+                var t = q[side] / edges[side];
+                if (edges[side] < 0)
+                    lo = Math.max(lo, t);
+                else
+                    hi = Math.min(hi, t);
+                if (lo > hi) {
+                    visible = false;
+                    break;
+                }
+            }
+        }
+        if (visible) {
+            drawThickLine(buf, w, h, Math.round(px + lo * dx), Math.round(py + lo * dy), Math.round(px + hi * dx), Math.round(py + hi * dy), cr, cg, cb, thickness);
         }
         px = x;
         py = y;
@@ -325,7 +351,7 @@ function renderMapRotated(input) {
     return buf;
 }
 function renderMap(input) {
-    if (input.rotation != null && input.rotation !== 0) {
+    if (input.rotation != null) {
         return renderMapRotated(input);
     }
     return renderMapNormal(input);

@@ -28,6 +28,7 @@ export interface MapState {
   height: number;
   rotationMode: boolean;
   trackSegments?: [number, number][][];
+  trackCanConnect?: boolean;
   brightness?: number;
 }
 
@@ -128,6 +129,14 @@ export async function renderForState(
     }
   }
 
+  // Extend only the displayed current walking segment to the displayed GPS
+  // position. Keep the filtered history untouched for later observations.
+  const displayTrack = s.trackSegments?.map((segment) => segment.slice());
+  if (s.mode === 'walking' && s.trackCanConnect && displayTrack && displayTrack.length && s.currentPos) {
+    const lastSegment = displayTrack[displayTrack.length - 1];
+    if (lastSegment.length) lastSegment.push([s.currentPos.lng, s.currentPos.lat]);
+  }
+
   const rgba = renderMap({
     width: renderW,
     height: renderH,
@@ -141,7 +150,7 @@ export async function renderForState(
     currentPos: s.currentPos,
     bearing: s.bearing,
     route: renderRoute,
-    trackSegments: s.trackSegments,
+    trackSegments: displayTrack,
     tiles,
     userOffsetY: renderH / 2,
     rotation: mapRotation,
@@ -154,7 +163,7 @@ export async function renderForState(
 
   return {
     pixels,
-    trackOccupancy: trackOccupancy(s.trackSegments, center, s.zoom, s.width, s.height, mapRotation, outUserOffsetY),
+    trackOccupancy: trackOccupancy(displayTrack, center, s.zoom, s.width, s.height, mapRotation, outUserOffsetY),
     route,
     nextStep,
   };

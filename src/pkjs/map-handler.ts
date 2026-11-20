@@ -8,6 +8,7 @@ import {
   Observable,
   switchMap,
   takeUntil,
+  take,
   tap,
 } from 'rxjs';
 import { MapState, renderForState, RenderOutput } from './server/stateRenderer';
@@ -51,6 +52,9 @@ export class MapHandler {
   private existingRoute: RouteResult | undefined = undefined;
   private sending = false;
   private rendering = false;
+  private pendingRender = false;
+  private renderTimer: ReturnType<typeof setTimeout> | undefined;
+  private destroyed = false;
   // AppMessage has a single outbox. Keep the newest guidance while an image
   // transfer is in progress and send it as soon as the outbox is free.
   private guidanceSending = false;
@@ -109,6 +113,11 @@ export class MapHandler {
 
     this.isEmulator = (info.model && info.model.indexOf('qemu') !== -1) || false;
 
+    destroyApp.pipe(take(1)).subscribe(() => {
+      this.destroyed = true;
+      if (this.renderTimer !== undefined) clearTimeout(this.renderTimer);
+    });
+
     this.mapState
       .pipe(
         takeUntil(destroyApp),
@@ -121,6 +130,11 @@ export class MapHandler {
             state.mode !== undefined,
         ),
         map((state: PartialMapState) => <MapState>state),
+        filter(() => {
+          if (!this.rendering) return true;
+          this.pendingRender = true;
+          return false;
+        }),
         filter((state: MapState) => {
           const now = Date.now();
           const minUpdateSecs = loadMinimumUpdateTime();
@@ -143,14 +157,19 @@ export class MapHandler {
                       (now - this.lastRenderTime) +
                       'ms since last render',
                   );
+                this.scheduleRender(minUpdateTimeMs - (now - this.lastRenderTime));
                 return false;
               }
             }
           }
           return true;
         }),
-        filter(() => !this.rendering),
-        tap(() => (this.rendering = true)),
+        tap(() => {
+          if (this.renderTimer !== undefined) clearTimeout(this.renderTimer);
+          this.renderTimer = undefined;
+          this.pendingRender = false;
+          this.rendering = true;
+        }),
         tap((state) => {
           if (
             this.existingRoute !== undefined &&
@@ -191,6 +210,12 @@ export class MapHandler {
               if (ENABLE_LOGS) console.timeEnd('renderForState');
             }),
             map((output) => ({ output, state })),
+            catchError((err) => {
+              console.error('Map render error:', err);
+              this.rendering = false;
+              if (this.pendingRender) this.scheduleRender(0);
+              return EMPTY;
+            }),
           );
         }),
         tap(() => (this.rendering = false)),
@@ -198,6 +223,7 @@ export class MapHandler {
           this.lastRenderTime = Date.now();
           this.lastRenderedState = state;
           this.onMapRendered(output, state.currentPos);
+          if (this.pendingRender) this.scheduleRender(0);
         }),
         catchError((err) => {
           console.error('Map pipeline error:', err);
@@ -220,6 +246,14 @@ export class MapHandler {
       rotationMode: saved.rotationMode,
       rotationStrategy: this.rotationStrategy,
     });
+  }
+
+  private scheduleRender(delay: number): void {
+    if (this.destroyed || this.renderTimer !== undefined) return;
+    this.renderTimer = setTimeout(() => {
+      this.renderTimer = undefined;
+      if (!this.destroyed) this.mapState.next({ ...this.mapState.value });
+    }, Math.max(0, delay));
   }
 
   public setChunkSize(size: number): void {
@@ -286,6 +320,7 @@ export class MapHandler {
       bearing: pos.coords.heading ?? undefined,
       smoothedHeading,
       trackSegments: this.track.getSegments(),
+      trackCanConnect: this.track.hasCurrentSegment(),
     });
   }
 
@@ -343,6 +378,7 @@ export class MapHandler {
         ...this.mapState.value,
         mode: name,
         trackSegments: this.track.getSegments(),
+        trackCanConnect: this.track.hasCurrentSegment(),
       });
       const s = this.mapState.value;
       saveSettings({ zoom: s.zoom!, mode: name, rotationMode: this.rotationMode, rotationStrategy: this.rotationStrategy });
