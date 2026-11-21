@@ -7,12 +7,18 @@ var rxjs_1 = require("rxjs");
 var destionations_1 = require("./destionations");
 var dictation_1 = require("./dictation");
 var map_handler_1 = require("./map-handler");
+var destination_history_1 = require("./destination-history");
 var test_data_1 = require("./test-data");
 console.log('JS App Started');
 var destroyApp = new rxjs_1.Subject();
 var location = new rxjs_1.Subject();
 var navigationWatcher;
 var mapHandler;
+var displayedHistory = [];
+function startDestination(handler, destination) {
+    handler.selectRoute(destination);
+    (0, destination_history_1.rememberDestination)(destination);
+}
 var PENDING_ROUTE_KEY = 'pending_temporary_destination';
 var pendingTemporaryDestination;
 try {
@@ -32,7 +38,12 @@ catch (e) {
             if (test_data_1.ENABLE_LOGS)
                 console.log('AppMessage received');
             if (payload.REQUEST_DESTINATIONS !== undefined) {
-                (0, destionations_1.sendDestinationsToWatch)();
+                if (payload.REQUEST_DESTINATIONS === 2) {
+                    displayedHistory = (0, destination_history_1.loadDestinationHistory)();
+                    (0, destionations_1.sendDestinationsToWatch)(displayedHistory);
+                }
+                else
+                    (0, destionations_1.sendDestinationsToWatch)();
             }
             if (mapHandler !== undefined) {
                 if (payload.ZOOM_DIR !== undefined) {
@@ -41,11 +52,16 @@ catch (e) {
                 if (payload.SELECTED_DEST_INDEX !== undefined) {
                     var destination = (0, helper_1.loadDestinations)()[payload.SELECTED_DEST_INDEX];
                     if (destination) {
-                        mapHandler.selectRoute(destination);
+                        startDestination(mapHandler, destination);
                     }
                     else {
                         console.error('Destination not found, index', payload.SELECTED_DEST_INDEX);
                     }
+                }
+                if (payload.HISTORY_SELECT_INDEX !== undefined) {
+                    var destination = displayedHistory[payload.HISTORY_SELECT_INDEX];
+                    if (destination)
+                        startDestination(mapHandler, destination);
                 }
                 if (payload.ROUTE_MODE !== undefined) {
                     mapHandler.setMode(payload.ROUTE_MODE);
@@ -70,7 +86,7 @@ catch (e) {
                     }
                     var result = dictation_1.dictationResults[idx];
                     if (result) {
-                        mapHandler.selectRoute({ lat: result.lat, lng: result.lng, name: result.name });
+                        startDestination(mapHandler, { lat: result.lat, lng: result.lng, name: result.name });
                     }
                 }
                 if (payload.SAVE_CURRENT_LOCATION !== undefined) {
@@ -125,7 +141,7 @@ catch (e) {
                 if (mapHandler && mapHandler.getCurrentPosition()) {
                     pendingTemporaryDestination = undefined;
                     localStorage.removeItem(PENDING_ROUTE_KEY);
-                    mapHandler.selectRoute(temporaryDestination);
+                    startDestination(mapHandler, temporaryDestination);
                 }
                 else {
                     pendingTemporaryDestination = temporaryDestination;
@@ -169,7 +185,7 @@ catch (e) {
                     console.log('geolocation event');
                 mapHandler === null || mapHandler === void 0 ? void 0 : mapHandler.updatePosition(pos);
                 if (mapHandler && pendingTemporaryDestination) {
-                    mapHandler.selectRoute(pendingTemporaryDestination);
+                    startDestination(mapHandler, pendingTemporaryDestination);
                     pendingTemporaryDestination = undefined;
                     localStorage.removeItem(PENDING_ROUTE_KEY);
                 }

@@ -10,6 +10,8 @@ exports.loadTelemetryEnabled = loadTelemetryEnabled;
 exports.saveTelemetryEnabled = saveTelemetryEnabled;
 exports.loadExperimentalEnabled = loadExperimentalEnabled;
 exports.saveExperimentalEnabled = saveExperimentalEnabled;
+exports.loadMapContrast = loadMapContrast;
+exports.saveMapContrast = saveMapContrast;
 exports.loadBrightness = loadBrightness;
 exports.saveBrightness = saveBrightness;
 exports.loadShowDestinationHint = loadShowDestinationHint;
@@ -36,6 +38,7 @@ var SETTINGS_KEY = 'nav_settings';
 var TELEMETRY_KEY = 'telemetry_enabled';
 var EXPERIMENTAL_KEY = 'experimental_enabled';
 var BRIGHTNESS_KEY = 'brightness_value';
+var MAP_CONTRAST_KEY = 'map_contrast';
 var SHOW_DESTINATION_HINT_KEY = 'show_destination_hint';
 var SHOW_DICTATION_KEY = 'show_dictation';
 var MINIMUM_UPDATE_TIME_KEY = 'minimum_update_time';
@@ -77,6 +80,12 @@ function loadExperimentalEnabled() {
 }
 function saveExperimentalEnabled(enabled) {
     localStorage.setItem(EXPERIMENTAL_KEY, enabled ? 'true' : 'false');
+}
+function loadMapContrast() {
+    return localStorage.getItem(MAP_CONTRAST_KEY) === 'true';
+}
+function saveMapContrast(enabled) {
+    localStorage.setItem(MAP_CONTRAST_KEY, enabled ? 'true' : 'false');
 }
 function loadBrightness() {
     var saved = localStorage.getItem(BRIGHTNESS_KEY);

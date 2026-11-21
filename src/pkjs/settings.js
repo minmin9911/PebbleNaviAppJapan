@@ -24,6 +24,7 @@ function buildSettings(userLat, userLng) {
     html = html.replace('__DESTINATIONS__', JSON.stringify(destinations));
     html = html.replace('__UNITS_METRIC_CHECKED__', units === 'metric' ? ' checked' : '');
     html = html.replace('__UNITS_IMPERIAL_CHECKED__', units === 'imperial' ? ' checked' : '');
+    html = html.replace('__MAP_CONTRAST_CHECKED__', (0, helper_1.loadMapContrast)() ? ' checked' : '');
     html = html.replace('__EXPERIMENTAL_CHECKED__', experimental ? ' checked' : '');
     html = html.replace(/__BRIGHTNESS_VALUE__/g, String(brightness));
     html = html.replace('__SHOW_DEST_HINT_CHECKED__', showDestHint ? ' checked' : '');
@@ -60,6 +61,8 @@ function saveSettings(response) {
         if (data.experimental_enabled !== undefined) {
             (0, helper_1.saveExperimentalEnabled)(data.experimental_enabled);
         }
+        if (typeof data.map_contrast === 'boolean')
+            (0, helper_1.saveMapContrast)(data.map_contrast);
         if (data.brightness !== undefined) {
             (0, helper_1.saveBrightness)(data.brightness);
         }

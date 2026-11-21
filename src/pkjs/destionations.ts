@@ -1,8 +1,9 @@
 import { loadDestinations } from './helper';
 import { truncateUtf8 } from './japanese';
+import type { Destination } from './index';
 
-export function sendDestinationsToWatch(): void {
-  const names = loadDestinations().map(function (d) {
+export function sendDestinationsToWatch(destinations: Destination[] = loadDestinations()): void {
+  const names = destinations.slice(0, 30).map(function (d) {
     return truncateUtf8(d.name || d.lat + ',' + d.lng, 60);
   });
 

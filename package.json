@@ -40,7 +40,8 @@
       "NAV_INFO_LINE2_SIZE",
       "NAV_MANEUVER",
       "ARRIVED",
-      "TRACK_OCCUPANCY"
+      "TRACK_OCCUPANCY",
+      "HISTORY_SELECT_INDEX"
     ],
     "projectType": "native",
     "resources": {

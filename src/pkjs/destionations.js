@@ -3,8 +3,9 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.sendDestinationsToWatch = sendDestinationsToWatch;
 var helper_1 = require("./helper");
 var japanese_1 = require("./japanese");
-function sendDestinationsToWatch() {
-    var names = (0, helper_1.loadDestinations)().map(function (d) {
+function sendDestinationsToWatch(destinations) {
+    if (destinations === void 0) { destinations = (0, helper_1.loadDestinations)(); }
+    var names = destinations.slice(0, 30).map(function (d) {
         return (0, japanese_1.truncateUtf8)(d.name || d.lat + ',' + d.lng, 60);
     });
     function sendNext(i) {

@@ -20,6 +20,7 @@ export interface RenderInput {
   outputHeight?: number;
   outputUserOffsetY?: number;
   isBw: boolean;
+  mapContrast?: boolean;
 }
 
 function fillRect(
@@ -319,6 +320,30 @@ function markerPixel(lat: number, lng: number, zoom: number, vl: number, vt: num
   return { x: p.wx - vl, y: p.wy - vt };
 }
 
+/** Enhance only the base map, before drawing routes and markers. */
+export function enhanceBaseMap(buf: Uint8Array, width: number, height: number): void {
+  const luminance = new Uint8Array(width * height);
+  for (let i = 0; i < luminance.length; i++) {
+    const p = i * 4;
+    luminance[i] = Math.round(0.299 * buf[p] + 0.587 * buf[p + 1] + 0.114 * buf[p + 2]);
+  }
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x, p = i * 4, light = luminance[i];
+      // Darken the darker side of map edges; leave uniform background alone.
+      let edge = 0;
+      if (x > 0) edge = Math.max(edge, luminance[i - 1] - light);
+      if (x + 1 < width) edge = Math.max(edge, luminance[i + 1] - light);
+      if (y > 0) edge = Math.max(edge, luminance[i - width] - light);
+      if (y + 1 < height) edge = Math.max(edge, luminance[i + width] - light);
+      const darken = edge > 12 ? Math.min(55, Math.round(edge * 0.65)) : 0;
+      for (let c = 0; c < 3; c++) {
+        buf[p + c] = Math.max(0, Math.min(255, Math.round((buf[p + c] - 128) * 1.18 + 128) - darken));
+      }
+    }
+  }
+}
+
 function renderMapNormal(input: RenderInput): Uint8Array {
   const { width, height } = input;
   const buf = new Uint8Array(width * height * 4);
@@ -358,6 +383,8 @@ function renderMapNormal(input: RenderInput): Uint8Array {
       /* skip failed tile */
     }
   }
+
+  if (input.mapContrast) enhanceBaseMap(buf, width, height);
 
   if (input.trackSegments) {
     for (const segment of input.trackSegments) {

@@ -14,6 +14,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.enhanceBaseMap = enhanceBaseMap;
 exports.renderMap = renderMap;
 var upng_js_1 = __importDefault(require("upng-js"));
 var osm_js_1 = require("./osm.js");
@@ -207,6 +208,33 @@ function markerPixel(lat, lng, zoom, vl, vt) {
     var p = (0, osm_js_1.worldPixel)(lat, lng, zoom);
     return { x: p.wx - vl, y: p.wy - vt };
 }
+/** Enhance only the base map, before drawing routes and markers. */
+function enhanceBaseMap(buf, width, height) {
+    var luminance = new Uint8Array(width * height);
+    for (var i = 0; i < luminance.length; i++) {
+        var p = i * 4;
+        luminance[i] = Math.round(0.299 * buf[p] + 0.587 * buf[p + 1] + 0.114 * buf[p + 2]);
+    }
+    for (var y = 0; y < height; y++) {
+        for (var x = 0; x < width; x++) {
+            var i = y * width + x, p = i * 4, light = luminance[i];
+            // Darken the darker side of map edges; leave uniform background alone.
+            var edge = 0;
+            if (x > 0)
+                edge = Math.max(edge, luminance[i - 1] - light);
+            if (x + 1 < width)
+                edge = Math.max(edge, luminance[i + 1] - light);
+            if (y > 0)
+                edge = Math.max(edge, luminance[i - width] - light);
+            if (y + 1 < height)
+                edge = Math.max(edge, luminance[i + width] - light);
+            var darken = edge > 12 ? Math.min(55, Math.round(edge * 0.65)) : 0;
+            for (var c = 0; c < 3; c++) {
+                buf[p + c] = Math.max(0, Math.min(255, Math.round((buf[p + c] - 128) * 1.18 + 128) - darken));
+            }
+        }
+    }
+}
 function renderMapNormal(input) {
     var _a;
     var width = input.width, height = input.height;
@@ -246,6 +274,8 @@ function renderMapNormal(input) {
             /* skip failed tile */
         }
     }
+    if (input.mapContrast)
+        enhanceBaseMap(buf, width, height);
     if (input.trackSegments) {
         for (var _d = 0, _e = input.trackSegments; _d < _e.length; _d++) {
             var segment = _e[_d];

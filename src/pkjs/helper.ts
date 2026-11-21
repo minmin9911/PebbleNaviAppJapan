@@ -7,6 +7,7 @@ const SETTINGS_KEY = 'nav_settings';
 const TELEMETRY_KEY = 'telemetry_enabled';
 const EXPERIMENTAL_KEY = 'experimental_enabled';
 const BRIGHTNESS_KEY = 'brightness_value';
+const MAP_CONTRAST_KEY = 'map_contrast';
 const SHOW_DESTINATION_HINT_KEY = 'show_destination_hint';
 const SHOW_DICTATION_KEY = 'show_dictation';
 const MINIMUM_UPDATE_TIME_KEY = 'minimum_update_time';
@@ -64,6 +65,14 @@ export function loadExperimentalEnabled(): boolean {
 
 export function saveExperimentalEnabled(enabled: boolean): void {
   localStorage.setItem(EXPERIMENTAL_KEY, enabled ? 'true' : 'false');
+}
+
+export function loadMapContrast(): boolean {
+  return localStorage.getItem(MAP_CONTRAST_KEY) === 'true';
+}
+
+export function saveMapContrast(enabled: boolean): void {
+  localStorage.setItem(MAP_CONTRAST_KEY, enabled ? 'true' : 'false');
 }
 
 export function loadBrightness(): number {

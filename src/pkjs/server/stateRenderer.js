@@ -173,6 +173,7 @@ function renderForState(s_1, existingRoute_1) {
                         userOffsetY: renderH / 2,
                         rotation: mapRotation,
                         isBw: isBw,
+                        mapContrast: s.mapContrast,
                     });
                     pixels = isBw
                         ? (0, pebble_palette_js_1.quantizeToPebble2Bit)(rgba, s.width, s.height, s.brightness).pixels

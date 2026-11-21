@@ -157,7 +157,7 @@ var MapHandler = /** @class */ (function () {
                 console.time('renderForState');
                 console.time('pipeline');
             }
-            var stateWithBrightness = __assign(__assign({}, state), { brightness: (0, helper_1.loadBrightness)() });
+            var stateWithBrightness = __assign(__assign({}, state), { brightness: (0, helper_1.loadBrightness)(), mapContrast: (0, helper_1.loadMapContrast)() });
             return (0, rxjs_1.from)((0, stateRenderer_1.renderForState)(stateWithBrightness, _this.existingRoute, _this.isBw, _this.userVerticalOffset)).pipe((0, rxjs_1.tap)(function () {
                 if (test_data_1.ENABLE_LOGS)
                     console.timeEnd('renderForState');

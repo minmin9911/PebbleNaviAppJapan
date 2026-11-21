@@ -24,6 +24,7 @@ static char s_dest_names[MAX_DEST_NAMES][MAX_NAME_LEN];
 static int s_dest_names_total;
 static int s_dest_names_received;
 static bool s_collecting_dests;
+static bool s_loading_history;
 static int s_dest_scroll_offset;
 static bool s_show_dictation;
 
@@ -167,11 +168,18 @@ static void menu_layer_update_proc(Layer* layer, GContext* ctx)
             drawn++;
         }
     }
-    else if (s_mode == MODE_DEST_LIST)
+    else if (s_mode == MODE_DEST_LIST || s_mode == MODE_HISTORY_LIST)
     {
-        bool show_dictate = s_show_dictation;
+        bool history = s_mode == MODE_HISTORY_LIST;
+        bool show_dictate = !history && s_show_dictation;
         int dict_offset = show_dictate ? 1 : 0;
-        int total_items = s_dest_names_total + dict_offset;
+        int total_items = history ? s_dest_names_total : s_dest_names_total + dict_offset + 1;
+        if (history && total_items == 0) {
+            graphics_context_set_text_color(ctx, GColorWhite);
+            graphics_draw_text(ctx, "履歴はありません", fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD),
+                               GRect(0, bounds.size.h / 2 - 18, bounds.size.w, ITEM_HEIGHT),
+                               GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
+        }
 #if defined(PBL_ROUND)
         int center_y = bounds.size.h / 2 - ITEM_HEIGHT / 2;
 #else
@@ -217,9 +225,16 @@ static void menu_layer_update_proc(Layer* layer, GContext* ctx)
                                    item_rect, GTextOverflowModeTrailingEllipsis,
                                    GTextAlignmentCenter, NULL);
             }
+            else if (!history && slot == dict_offset)
+            {
+                graphics_draw_text(ctx, "過去の目的地履歴",
+                                   fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD),
+                                   item_rect, GTextOverflowModeTrailingEllipsis,
+                                   GTextAlignmentCenter, NULL);
+            }
             else
             {
-                graphics_draw_text(ctx, s_dest_names[slot - dict_offset],
+                graphics_draw_text(ctx, s_dest_names[history ? slot : slot - dict_offset - 1],
                                    fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD),
                                    item_rect, GTextOverflowModeTrailingEllipsis,
                                    GTextAlignmentCenter, NULL);
@@ -313,6 +328,7 @@ void menu_init(Layer* parent_layer, MenuSendCallback send_cb)
     s_rotation_mode = false;
     update_rotation_label();
     s_collecting_dests = false;
+    s_loading_history = false;
     s_dest_names_total = 0;
     s_dest_names_received = 0;
     s_dest_scroll_offset = 0;
@@ -429,7 +445,7 @@ bool menu_handle_down(void)
     }
     else if (s_mode == MODE_DEST_LIST)
     {
-        max_index = s_dest_names_total + (s_show_dictation ? 0 : -1);
+        max_index = s_dest_names_total + (s_show_dictation ? 1 : 0);
     }
     else if (s_mode == MODE_DICTATE_LIST)
     {
@@ -460,8 +476,9 @@ bool menu_handle_select(void)
             switch (slot)
             {
                 case 0:
-                    if (s_send_cb) s_send_cb(MESSAGE_KEY_REQUEST_DESTINATIONS, 1);
+                    s_loading_history = false;
                     reset_dest_collection();
+                    if (s_send_cb) s_send_cb(MESSAGE_KEY_REQUEST_DESTINATIONS, 1);
                     break;
                 case 1:
                     if (s_send_cb) s_send_cb(MESSAGE_KEY_STOP_ROUTING, 1);
@@ -512,10 +529,23 @@ bool menu_handle_select(void)
                 layer_mark_dirty(s_menu_layer);
             }
         }
+        else if (s_selected_index == (s_show_dictation ? 1 : 0))
+        {
+            s_loading_history = true;
+            reset_dest_collection();
+            if (s_send_cb) s_send_cb(MESSAGE_KEY_REQUEST_DESTINATIONS, 2);
+        }
         else
         {
-            int dest_idx = s_selected_index - (s_show_dictation ? 1 : 0);
+            int dest_idx = s_selected_index - (s_show_dictation ? 1 : 0) - 1;
             if (s_send_cb) s_send_cb(MESSAGE_KEY_SELECTED_DEST_INDEX, dest_idx);
+            menu_hide();
+        }
+    }
+    else if (s_mode == MODE_HISTORY_LIST)
+    {
+        if (s_selected_index < s_dest_names_total) {
+            if (s_send_cb) s_send_cb(MESSAGE_KEY_HISTORY_SELECT_INDEX, s_selected_index);
             menu_hide();
         }
     }
@@ -548,6 +578,12 @@ bool menu_handle_back(void)
         s_collecting_dests = false;
         layer_mark_dirty(s_menu_layer);
     }
+    else if (s_mode == MODE_HISTORY_LIST)
+    {
+        s_loading_history = false;
+        reset_dest_collection();
+        if (s_send_cb) s_send_cb(MESSAGE_KEY_REQUEST_DESTINATIONS, 1);
+    }
     else if (s_mode == MODE_DICTATE_LIST || s_mode == MODE_DICTATE_WAITING)
     {
         dictation_cancel();
@@ -568,12 +604,14 @@ bool menu_handle_message(DictionaryIterator* iter)
     Tuple* total_t = dict_find(iter, MESSAGE_KEY_DEST_NAMES_TOTAL);
     if (total_t)
     {
+        if (!s_collecting_dests) return true;
         reset_dest_collection();
         s_dest_names_total = total_t->value->uint8;
+        if (s_dest_names_total > MAX_DEST_NAMES) s_dest_names_total = MAX_DEST_NAMES;
         if (s_dest_names_total == 0)
         {
             s_collecting_dests = false;
-            s_mode = MODE_DEST_LIST;
+            s_mode = s_loading_history ? MODE_HISTORY_LIST : MODE_DEST_LIST;
             s_selected_index = 0;
             s_dest_scroll_offset = 0;
             layer_mark_dirty(s_menu_layer);
@@ -595,7 +633,8 @@ bool menu_handle_message(DictionaryIterator* iter)
 
                 if (s_dest_names_total > 0 && s_dest_names_received >= s_dest_names_total)
                 {
-                    s_mode = MODE_DEST_LIST;
+                    s_collecting_dests = false;
+                    s_mode = s_loading_history ? MODE_HISTORY_LIST : MODE_DEST_LIST;
                     s_selected_index = 0;
                     s_dest_scroll_offset = 0;
                     layer_mark_dirty(s_menu_layer);

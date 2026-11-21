@@ -5,6 +5,7 @@ import { fromEvent, map, Subject, takeUntil, tap } from 'rxjs';
 import { sendDestinationsToWatch } from './destionations';
 import { dictateSearch, dictationResults, repeatDictateSearch } from './dictation';
 import { MapHandler } from './map-handler';
+import { loadDestinationHistory, rememberDestination } from './destination-history';
 import { DO_MOVEMENT_TESTING, ENABLE_LOGS, testAutoMove, testOverride } from './test-data';
 
 console.log('JS App Started');
@@ -20,6 +21,11 @@ const location = new Subject<GeolocationPosition>();
 
 let navigationWatcher: number | undefined;
 let mapHandler: MapHandler | undefined;
+let displayedHistory: Destination[] = [];
+function startDestination(handler: MapHandler, destination: Destination): void {
+  handler.selectRoute(destination);
+  rememberDestination(destination);
+}
 const PENDING_ROUTE_KEY = 'pending_temporary_destination';
 let pendingTemporaryDestination: Destination | undefined;
 try {
@@ -37,7 +43,10 @@ fromEvent(Pebble, 'appmessage')
         if (ENABLE_LOGS) console.log('AppMessage received');
 
         if (payload.REQUEST_DESTINATIONS !== undefined) {
-          sendDestinationsToWatch();
+          if (payload.REQUEST_DESTINATIONS === 2) {
+            displayedHistory = loadDestinationHistory();
+            sendDestinationsToWatch(displayedHistory);
+          } else sendDestinationsToWatch();
         }
 
         if (mapHandler !== undefined) {
@@ -48,10 +57,15 @@ fromEvent(Pebble, 'appmessage')
           if (payload.SELECTED_DEST_INDEX !== undefined) {
             const destination = loadDestinations()[payload.SELECTED_DEST_INDEX];
             if (destination) {
-              mapHandler.selectRoute(destination);
+              startDestination(mapHandler, destination);
             } else {
               console.error('Destination not found, index', payload.SELECTED_DEST_INDEX);
             }
+          }
+
+          if (payload.HISTORY_SELECT_INDEX !== undefined) {
+            const destination = displayedHistory[payload.HISTORY_SELECT_INDEX];
+            if (destination) startDestination(mapHandler, destination);
           }
 
           if (payload.ROUTE_MODE !== undefined) {
@@ -79,7 +93,7 @@ fromEvent(Pebble, 'appmessage')
             if (idx === 255) { repeatDictateSearch(mapHandler); return; }
             const result = dictationResults[idx];
             if (result) {
-              mapHandler.selectRoute({ lat: result.lat, lng: result.lng, name: result.name });
+              startDestination(mapHandler, { lat: result.lat, lng: result.lng, name: result.name });
             }
           }
 
@@ -138,7 +152,7 @@ fromEvent(Pebble, 'webviewclosed').subscribe((e) => {
         if (mapHandler && mapHandler.getCurrentPosition()) {
           pendingTemporaryDestination = undefined;
           localStorage.removeItem(PENDING_ROUTE_KEY);
-          mapHandler.selectRoute(temporaryDestination);
+          startDestination(mapHandler, temporaryDestination);
         } else {
           pendingTemporaryDestination = temporaryDestination;
           localStorage.setItem(PENDING_ROUTE_KEY, JSON.stringify(temporaryDestination));
@@ -194,7 +208,7 @@ fromEvent(Pebble, 'ready')
           if (ENABLE_LOGS) console.log('geolocation event');
           mapHandler?.updatePosition(pos);
           if (mapHandler && pendingTemporaryDestination) {
-            mapHandler.selectRoute(pendingTemporaryDestination);
+            startDestination(mapHandler, pendingTemporaryDestination);
             pendingTemporaryDestination = undefined;
             localStorage.removeItem(PENDING_ROUTE_KEY);
           }

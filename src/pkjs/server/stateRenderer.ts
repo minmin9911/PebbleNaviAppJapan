@@ -30,6 +30,7 @@ export interface MapState {
   trackSegments?: [number, number][][];
   trackCanConnect?: boolean;
   brightness?: number;
+  mapContrast?: boolean;
 }
 
 export interface RenderOutput {
@@ -155,6 +156,7 @@ export async function renderForState(
     userOffsetY: renderH / 2,
     rotation: mapRotation,
     isBw: isBw,
+    mapContrast: s.mapContrast,
   });
 
   const pixels = isBw

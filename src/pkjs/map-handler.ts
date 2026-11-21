@@ -21,6 +21,7 @@ import {
   loadUnits,
   saveSettings,
   loadBrightness,
+  loadMapContrast,
   loadShowDestinationHint,
   loadMinimumUpdateTime,
   loadVibrationDisabled,
@@ -197,7 +198,7 @@ export class MapHandler {
             console.time('renderForState');
             console.time('pipeline');
           }
-          const stateWithBrightness = { ...state, brightness: loadBrightness() };
+          const stateWithBrightness = { ...state, brightness: loadBrightness(), mapContrast: loadMapContrast() };
           return from(
             renderForState(
               stateWithBrightness,
