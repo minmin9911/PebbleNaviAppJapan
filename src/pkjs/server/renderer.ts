@@ -327,6 +327,58 @@ export function enhanceBaseMap(buf: Uint8Array, width: number, height: number): 
     const p = i * 4;
     luminance[i] = Math.round(0.299 * buf[p] + 0.587 * buf[p + 1] + 0.114 * buf[p + 2]);
   }
+  // Detect boundaries from the original colors before applying the contrast curve.
+  const categories = new Uint8Array(width * height);
+  const boundary = new Uint8Array(width * height);
+  const buildingColors = [[217, 208, 201], [196, 182, 171], [248, 224, 210]];
+  const roadColors = [[254, 254, 254], [247, 250, 191], [249, 132, 119]];
+  const distance = (a: number, b: number): number => {
+    const p = a * 4, q = b * 4;
+    return Math.max(Math.abs(buf[p] - buf[q]), Math.abs(buf[p + 1] - buf[q + 1]), Math.abs(buf[p + 2] - buf[q + 2]));
+  };
+  const matches = (i: number, colors: number[][], tolerance: number): boolean => {
+    const p = i * 4;
+    return colors.some((color) => Math.max(
+      Math.abs(buf[p] - color[0]), Math.abs(buf[p + 1] - color[1]), Math.abs(buf[p + 2] - color[2]),
+    ) <= tolerance);
+  };
+  for (let i = 0; i < categories.length; i++) {
+    categories[i] = matches(i, roadColors, 7) ? 1 : matches(i, buildingColors, 9) ? 2 : 0;
+  }
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const candidates = new Uint8Array(width * height);
+    for (let y = 2; y < height - 2; y++) {
+      for (let x = 2; x < width - 2; x++) {
+        const i = y * width + x, outside = i + dx + dy * width, p = outside * 4;
+        if (!categories[i] || (Math.min(buf[p], buf[p + 1], buf[p + 2]) < 150 && categories[outside] !== 1)) continue;
+        if (distance(i, outside) < 11) continue;
+        if (distance(i, i - dx - dy * width) <= 12 && distance(i, i - 2 * dx - 2 * dy * width) <= 12) candidates[i] = 1;
+      }
+    }
+    for (let y = 4; y < height - 4; y++) {
+      for (let x = 4; x < width - 4; x++) {
+        const i = y * width + x;
+        if (!candidates[i]) continue;
+        let adjoining = 0;
+        for (const step of [-2, -1, 1, 2]) {
+          for (const shift of [-1, 0, 1]) {
+            if (candidates[(y + step * dx + shift * dy) * width + x + step * dy + shift * dx]) {
+              adjoining++;
+              break;
+            }
+          }
+        }
+        if (adjoining < 3) continue;
+        const outside = i + dx + dy * width, p = i * 4, q = outside * 4;
+        if (categories[i] === 1 && Math.min(buf[q], buf[q + 1], buf[q + 2]) >= 150 &&
+            buf[q] + buf[q + 1] + buf[q + 2] < buf[p] + buf[p + 1] + buf[p + 2]) {
+          boundary[outside] = 1;
+        } else {
+          boundary[i] = 1;
+        }
+      }
+    }
+  }
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const i = y * width + x, p = i * 4, light = luminance[i];
@@ -338,7 +390,8 @@ export function enhanceBaseMap(buf: Uint8Array, width: number, height: number): 
       if (y + 1 < height) edge = Math.max(edge, luminance[i + width] - light);
       const darken = edge > 12 ? Math.min(55, Math.round(edge * 0.65)) : 0;
       for (let c = 0; c < 3; c++) {
-        buf[p + c] = Math.max(0, Math.min(255, Math.round((buf[p + c] - 128) * 1.18 + 128) - darken));
+        const adjusted = Math.max(0, Math.min(255, Math.round((buf[p + c] - 128) * 1.18 + 128) - darken));
+        buf[p + c] = boundary[i] ? Math.min(adjusted, 127) : adjusted;
       }
     }
   }

@@ -215,6 +215,65 @@ function enhanceBaseMap(buf, width, height) {
         var p = i * 4;
         luminance[i] = Math.round(0.299 * buf[p] + 0.587 * buf[p + 1] + 0.114 * buf[p + 2]);
     }
+    // Detect boundaries from the original colors before applying the contrast curve.
+    var categories = new Uint8Array(width * height);
+    var boundary = new Uint8Array(width * height);
+    var buildingColors = [[217, 208, 201], [196, 182, 171], [248, 224, 210]];
+    var roadColors = [[254, 254, 254], [247, 250, 191], [249, 132, 119]];
+    var distance = function (a, b) {
+        var p = a * 4, q = b * 4;
+        return Math.max(Math.abs(buf[p] - buf[q]), Math.abs(buf[p + 1] - buf[q + 1]), Math.abs(buf[p + 2] - buf[q + 2]));
+    };
+    var matches = function (i, colors, tolerance) {
+        var p = i * 4;
+        return colors.some(function (color) { return Math.max(Math.abs(buf[p] - color[0]), Math.abs(buf[p + 1] - color[1]), Math.abs(buf[p + 2] - color[2])) <= tolerance; });
+    };
+    for (var i = 0; i < categories.length; i++) {
+        categories[i] = matches(i, roadColors, 7) ? 1 : matches(i, buildingColors, 9) ? 2 : 0;
+    }
+    for (var _i = 0, _a = [[1, 0], [-1, 0], [0, 1], [0, -1]]; _i < _a.length; _i++) {
+        var _b = _a[_i], dx = _b[0], dy = _b[1];
+        var candidates = new Uint8Array(width * height);
+        for (var y = 2; y < height - 2; y++) {
+            for (var x = 2; x < width - 2; x++) {
+                var i = y * width + x, outside = i + dx + dy * width, p = outside * 4;
+                if (!categories[i] || (Math.min(buf[p], buf[p + 1], buf[p + 2]) < 150 && categories[outside] !== 1))
+                    continue;
+                if (distance(i, outside) < 11)
+                    continue;
+                if (distance(i, i - dx - dy * width) <= 12 && distance(i, i - 2 * dx - 2 * dy * width) <= 12)
+                    candidates[i] = 1;
+            }
+        }
+        for (var y = 4; y < height - 4; y++) {
+            for (var x = 4; x < width - 4; x++) {
+                var i = y * width + x;
+                if (!candidates[i])
+                    continue;
+                var adjoining = 0;
+                for (var _c = 0, _d = [-2, -1, 1, 2]; _c < _d.length; _c++) {
+                    var step = _d[_c];
+                    for (var _e = 0, _f = [-1, 0, 1]; _e < _f.length; _e++) {
+                        var shift = _f[_e];
+                        if (candidates[(y + step * dx + shift * dy) * width + x + step * dy + shift * dx]) {
+                            adjoining++;
+                            break;
+                        }
+                    }
+                }
+                if (adjoining < 3)
+                    continue;
+                var outside = i + dx + dy * width, p = i * 4, q = outside * 4;
+                if (categories[i] === 1 && Math.min(buf[q], buf[q + 1], buf[q + 2]) >= 150 &&
+                    buf[q] + buf[q + 1] + buf[q + 2] < buf[p] + buf[p + 1] + buf[p + 2]) {
+                    boundary[outside] = 1;
+                }
+                else {
+                    boundary[i] = 1;
+                }
+            }
+        }
+    }
     for (var y = 0; y < height; y++) {
         for (var x = 0; x < width; x++) {
             var i = y * width + x, p = i * 4, light = luminance[i];
@@ -230,7 +289,8 @@ function enhanceBaseMap(buf, width, height) {
                 edge = Math.max(edge, luminance[i + width] - light);
             var darken = edge > 12 ? Math.min(55, Math.round(edge * 0.65)) : 0;
             for (var c = 0; c < 3; c++) {
-                buf[p + c] = Math.max(0, Math.min(255, Math.round((buf[p + c] - 128) * 1.18 + 128) - darken));
+                var adjusted = Math.max(0, Math.min(255, Math.round((buf[p + c] - 128) * 1.18 + 128) - darken));
+                buf[p + c] = boundary[i] ? Math.min(adjusted, 127) : adjusted;
             }
         }
     }
