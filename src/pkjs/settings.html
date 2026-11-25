@@ -254,10 +254,10 @@
         background: var(--accent);
         border: none;
         color: var(--white);
-        border-radius: 50%;
-        width: 36px;
-        height: 36px;
-        font-size: 24px;
+        border-radius: 6px;
+        width: 100%;
+        min-height: 40px;
+        font-size: 14px;
         cursor: pointer;
         display: flex;
         align-items: center;
@@ -326,7 +326,7 @@
     <button onclick="startTemporaryRoute()">選択した地点へ案内開始</button>
     <h1 style="margin-top: 24px">保存済みの目的地</h1>
     <ul id="list"></ul>
-    <button class="add-btn" onclick="openAddModal()">+</button>
+    <button class="add-btn" onclick="openAddModal()">＋ 地点を追加する</button>
     <button onclick="saveCurrentPosDirect()" style="margin-top: 8px">現在地を目的地に追加</button>
     <div
       id="add-modal"
@@ -389,7 +389,8 @@
         <canvas id="preview" style="width: 100%; border-radius: 6px; background: #2a2a2a"></canvas>
       </div>
     </div>
-    <button class="accordion-toggle" onclick="toggleAdvanced()" id="advanced-toggle">詳細設定</button>
+    <div class="section-title">詳細設定</div>
+    <button class="accordion-toggle" onclick="toggleAdvanced()" id="advanced-toggle" aria-expanded="false">設定項目を表示する</button>
     <div class="accordion-content" id="advanced-content">
       <div class="section-title">地図の向き</div>
       <label><input type="radio" name="map-rotation" value="north" __ROTATION_NORTH_CHECKED__ /> 北を上</label>
@@ -976,6 +977,9 @@
         var toggle = document.getElementById("advanced-toggle");
         content.classList.toggle("open");
         toggle.classList.toggle("open");
+        var isOpen = content.classList.contains("open");
+        toggle.textContent = isOpen ? "設定項目を閉じる" : "設定項目を表示する";
+        toggle.setAttribute("aria-expanded", isOpen ? "true" : "false");
       }
       render();
     </script>
