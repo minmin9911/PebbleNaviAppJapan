@@ -66,7 +66,7 @@ static void draw_about(GContext* ctx, GRect bounds)
             "日本語フォークです",
             "開発者に感謝します",
             "",
-            "▼ 1 / 2",
+            "v 1 / 2",
         },
         {
             "地図データ:",
