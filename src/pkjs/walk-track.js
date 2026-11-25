@@ -9,25 +9,35 @@ var WalkTrack = /** @class */ (function () {
         this.segments = [];
         this.pending = [];
         this.walking = false;
+        this.enabled = false;
         this.count = 0;
         this.maxPoints = 1200;
     }
+    WalkTrack.prototype.setEnabled = function (enabled) {
+        if (enabled !== this.enabled) {
+            this.enabled = enabled;
+            this.resetCurrentSegment();
+        }
+    };
+    WalkTrack.prototype.resetCurrentSegment = function () {
+        this.last = undefined;
+        this.smooth = undefined;
+        this.pending = [];
+        this.lastReceiptTime = undefined;
+        this.lastSourceTime = undefined;
+        this.lastClockTime = undefined;
+    };
     WalkTrack.prototype.setMode = function (mode) {
         var walking = mode === 'walking';
         if (walking !== this.walking) {
-            this.last = undefined;
-            this.smooth = undefined;
-            this.pending = [];
-            this.lastReceiptTime = undefined;
-            this.lastSourceTime = undefined;
-            this.lastClockTime = undefined;
+            this.resetCurrentSegment();
             this.walking = walking;
         }
     };
     WalkTrack.prototype.update = function (pos, mode) {
         var _a, _b, _c;
         this.setMode(mode);
-        if (!this.walking)
+        if (!this.enabled || !this.walking)
             return;
         var c = pos.coords;
         if (!c || typeof c.latitude !== 'number' || typeof c.longitude !== 'number' || !isFinite(c.latitude) || !isFinite(c.longitude) || Math.abs(c.latitude) > 90 || Math.abs(c.longitude) > 180)
@@ -88,10 +98,10 @@ var WalkTrack = /** @class */ (function () {
         this.add(this.smooth);
     };
     WalkTrack.prototype.hasCurrentSegment = function () {
-        return this.walking && this.last !== undefined;
+        return this.enabled && this.walking && this.last !== undefined;
     };
     WalkTrack.prototype.getSegments = function () {
-        return this.walking ? this.segments.map(function (segment) { return segment.slice(); }) : [];
+        return this.enabled && this.walking ? this.segments.map(function (segment) { return segment.slice(); }) : [];
     };
     WalkTrack.prototype.start = function (point) {
         this.last = point;

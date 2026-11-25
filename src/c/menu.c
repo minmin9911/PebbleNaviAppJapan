@@ -19,6 +19,7 @@ static int s_rotation_mode;
 static char s_rotation_label[32];
 
 static int s_selected_index;
+static int s_about_page;
 
 static char s_dest_names[MAX_DEST_NAMES][MAX_NAME_LEN];
 static int s_dest_names_total;
@@ -57,15 +58,28 @@ static void draw_about(GContext* ctx, GRect bounds)
     graphics_fill_rect(ctx, bounds, 0, GCornerNone);
     graphics_context_set_text_color(ctx, GColorWhite);
 
-    const char* lines[] = {
-        "地図データ:",
-        "(c) OpenStreetMap",
-        "contributors (ODbL)",
-        "",
-        "著作権表示は",
-        "スマホの設定へ",
+    static const char* const pages[][7] = {
+        {
+            "NaviAppJapanは",
+            "JonnyKrengの",
+            "Navi Appを元にした",
+            "日本語フォークです",
+            "開発者に感謝します",
+            "",
+            "▼ 1 / 2",
+        },
+        {
+            "地図データ:",
+            "(c) OpenStreetMap",
+            "contributors (ODbL)",
+            "",
+            "著作権表示は",
+            "スマホの設定へ",
+            "▲ 2 / 2",
+        },
     };
-    int num_lines = sizeof(lines) / sizeof(lines[0]);
+    const char* const* lines = pages[s_about_page];
+    int num_lines = 7;
     int line_h = 18;
     int total_h = num_lines * line_h;
     int y = bounds.origin.y + (bounds.size.h - total_h) / 2;
@@ -73,8 +87,10 @@ static void draw_about(GContext* ctx, GRect bounds)
     for (int i = 0; i < num_lines; i++)
     {
         GRect r = GRect(0, y, bounds.size.w, line_h);
+        const char* font_key = (s_about_page == 1 && (i == 1 || i == 2))
+                               ? FONT_KEY_GOTHIC_14 : FONT_KEY_GOTHIC_18;
         graphics_draw_text(ctx, lines[i],
-                           fonts_get_system_font(FONT_KEY_GOTHIC_18),
+                           fonts_get_system_font(font_key),
                            r, GTextOverflowModeTrailingEllipsis,
                            GTextAlignmentCenter, NULL);
         y += line_h;
@@ -426,6 +442,16 @@ bool menu_handle_up(void)
 {
     if (s_mode == MODE_MAP) return false;
 
+    if (s_mode == MODE_ABOUT)
+    {
+        if (s_about_page > 0)
+        {
+            s_about_page--;
+            layer_mark_dirty(s_menu_layer);
+        }
+        return true;
+    }
+
     if (s_selected_index > 0)
     {
         s_selected_index--;
@@ -437,6 +463,16 @@ bool menu_handle_up(void)
 bool menu_handle_down(void)
 {
     if (s_mode == MODE_MAP) return false;
+
+    if (s_mode == MODE_ABOUT)
+    {
+        if (s_about_page < 1)
+        {
+            s_about_page++;
+            layer_mark_dirty(s_menu_layer);
+        }
+        return true;
+    }
 
     int max_index;
     if (s_mode == MODE_MAIN_MENU)
@@ -509,6 +545,7 @@ bool menu_handle_select(void)
                     break;
                 default:
                     s_mode = MODE_ABOUT;
+                    s_about_page = 0;
                     s_selected_index = 0;
                     layer_mark_dirty(s_menu_layer);
                     break;

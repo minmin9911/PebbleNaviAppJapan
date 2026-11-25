@@ -8,6 +8,7 @@ const TELEMETRY_KEY = 'telemetry_enabled';
 const EXPERIMENTAL_KEY = 'experimental_enabled';
 const BRIGHTNESS_KEY = 'brightness_value';
 const MAP_CONTRAST_KEY = 'map_contrast';
+const WALK_TRACK_KEY = 'walk_track_enabled';
 const SHOW_DESTINATION_HINT_KEY = 'show_destination_hint';
 const SHOW_DICTATION_KEY = 'show_dictation';
 const MINIMUM_UPDATE_TIME_KEY = 'minimum_update_time';
@@ -65,6 +66,14 @@ export function loadExperimentalEnabled(): boolean {
 
 export function saveExperimentalEnabled(enabled: boolean): void {
   localStorage.setItem(EXPERIMENTAL_KEY, enabled ? 'true' : 'false');
+}
+
+export function loadWalkTrackEnabled(): boolean {
+  return localStorage.getItem(WALK_TRACK_KEY) === 'true';
+}
+
+export function saveWalkTrackEnabled(enabled: boolean): void {
+  localStorage.setItem(WALK_TRACK_KEY, enabled ? 'true' : 'false');
 }
 
 export function loadMapContrast(): boolean {

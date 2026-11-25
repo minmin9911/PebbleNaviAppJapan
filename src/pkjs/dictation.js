@@ -140,7 +140,10 @@ function dictateSearch(query_1, mapHandler_1) {
                     data = _a.sent();
                     if (data && Array.isArray(data.suggestions))
                         data.suggestions.forEach(function (item) {
-                            var p = { name: item.name, lat: item.lat, lng: item.lng };
+                            var p = {
+                                name: item.name, lat: item.lat, lng: item.lng,
+                                licenses: item.licenses, attributions: item.attributions,
+                            };
                             if (validPlace(p)) {
                                 places.push(p);
                                 poiCount++;

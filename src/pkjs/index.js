@@ -86,7 +86,7 @@ catch (e) {
                     }
                     var result = dictation_1.dictationResults[idx];
                     if (result) {
-                        startDestination(mapHandler, { lat: result.lat, lng: result.lng, name: result.name });
+                        startDestination(mapHandler, result);
                     }
                 }
                 if (payload.SAVE_CURRENT_LOCATION !== undefined) {

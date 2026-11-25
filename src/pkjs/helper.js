@@ -10,6 +10,8 @@ exports.loadTelemetryEnabled = loadTelemetryEnabled;
 exports.saveTelemetryEnabled = saveTelemetryEnabled;
 exports.loadExperimentalEnabled = loadExperimentalEnabled;
 exports.saveExperimentalEnabled = saveExperimentalEnabled;
+exports.loadWalkTrackEnabled = loadWalkTrackEnabled;
+exports.saveWalkTrackEnabled = saveWalkTrackEnabled;
 exports.loadMapContrast = loadMapContrast;
 exports.saveMapContrast = saveMapContrast;
 exports.loadBrightness = loadBrightness;
@@ -39,6 +41,7 @@ var TELEMETRY_KEY = 'telemetry_enabled';
 var EXPERIMENTAL_KEY = 'experimental_enabled';
 var BRIGHTNESS_KEY = 'brightness_value';
 var MAP_CONTRAST_KEY = 'map_contrast';
+var WALK_TRACK_KEY = 'walk_track_enabled';
 var SHOW_DESTINATION_HINT_KEY = 'show_destination_hint';
 var SHOW_DICTATION_KEY = 'show_dictation';
 var MINIMUM_UPDATE_TIME_KEY = 'minimum_update_time';
@@ -80,6 +83,12 @@ function loadExperimentalEnabled() {
 }
 function saveExperimentalEnabled(enabled) {
     localStorage.setItem(EXPERIMENTAL_KEY, enabled ? 'true' : 'false');
+}
+function loadWalkTrackEnabled() {
+    return localStorage.getItem(WALK_TRACK_KEY) === 'true';
+}
+function saveWalkTrackEnabled(enabled) {
+    localStorage.setItem(WALK_TRACK_KEY, enabled ? 'true' : 'false');
 }
 function loadMapContrast() {
     return localStorage.getItem(MAP_CONTRAST_KEY) === 'true';

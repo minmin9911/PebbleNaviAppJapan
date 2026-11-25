@@ -23,7 +23,8 @@ export function rememberDestination(destination: Destination): void {
   const history = loadDestinationHistory().filter((d) =>
     d.lat !== destination.lat || d.lng !== destination.lng,
   );
-  history.unshift({ lat: destination.lat, lng: destination.lng, name: destination.name });
+  const { lat, lng, name, licenses, attributions } = destination;
+  history.unshift({ lat, lng, name, licenses, attributions });
   try { localStorage.setItem(KEY, JSON.stringify(history.slice(0, LIMIT))); }
   catch (e) { console.error('Destination history save failed:', e); }
 }

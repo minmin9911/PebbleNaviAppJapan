@@ -14,6 +14,8 @@ export interface Destination {
   lat: number;
   lng: number;
   name?: string;
+  licenses?: string[];
+  attributions?: string[];
 }
 
 const destroyApp = new Subject<void>();
@@ -93,7 +95,7 @@ fromEvent(Pebble, 'appmessage')
             if (idx === 255) { repeatDictateSearch(mapHandler); return; }
             const result = dictationResults[idx];
             if (result) {
-              startDestination(mapHandler, { lat: result.lat, lng: result.lng, name: result.name });
+              startDestination(mapHandler, result);
             }
           }
 

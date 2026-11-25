@@ -22,6 +22,7 @@ import {
   saveSettings,
   loadBrightness,
   loadMapContrast,
+  loadWalkTrackEnabled,
   loadShowDestinationHint,
   loadMinimumUpdateTime,
   loadVibrationDisabled,
@@ -236,6 +237,7 @@ export class MapHandler {
 
     // Set initial Data (load saved settings or use defaults)
     const saved = loadSettings();
+    this.track.setEnabled(loadWalkTrackEnabled());
     this.rotationMode = saved.rotationMode;
     this.rotationStrategy = saved.rotationStrategy === 'heading' ? 'heading' : 'route';
     this.mapState.next({
@@ -265,6 +267,7 @@ export class MapHandler {
   }
 
   public onSettingsChanged(): void {
+    this.track.setEnabled(loadWalkTrackEnabled());
     this.lastRenderTime = 0;
     this.lastRenderedState = null;
     const saved = loadSettings();
@@ -274,6 +277,8 @@ export class MapHandler {
       ...this.mapState.value,
       rotationMode: this.rotationMode,
       rotationStrategy: this.rotationStrategy,
+      trackSegments: this.track.getSegments(),
+      trackCanConnect: this.track.hasCurrentSegment(),
     });
   }
 

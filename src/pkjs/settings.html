@@ -443,6 +443,7 @@
           時計に送るメッセージのサイズを最大化して地図の更新を高速化しますが、アプリがまったく更新されなくなる場合があります。エミュレーターと実機では動作が異なるため、機種によって動作が異なるため、問題がある場合はこの設定を無効にしてください。
         </div>
       </label>
+      <label style="display:block; margin: 12px 0;"><input type="checkbox" id="walk-track" __WALK_TRACK_CHECKED__ /> 徒歩の軌跡を記録・表示する</label>
       <label style="display:block; margin: 12px 0;"><input type="checkbox" id="map-contrast" __MAP_CONTRAST_CHECKED__ /> 地図のメリハリを強くする</label>
       <div class="section-title">白黒モデルの明るさ（0〜100）</div>
       <div style="display: flex; align-items: center; gap: 12px; margin: 8px 0; padding: 8px; background: #2a2a2a; border-radius: 6px; box-sizing: border-box;">
@@ -528,7 +529,7 @@
     </div>
     <button onclick="saveAndClose()">保存して閉じる</button>
     <div class="section-title">クレジット</div>
-    <div class="notice">NaviAppJapan is a Japanese fork of <a href="https://github.com/JonnyKreng/pebble-navi" target="_blank">Navi App by JonnyKreng</a>.</div>
+    <div class="notice">NaviAppJapan is a Japanese fork of <a href="https://github.com/JonnyKreng/pebble-navi" target="_blank">Navi App by JonnyKreng</a>. Thank you, JonnyKreng, for creating and sharing this wonderful navigation app.<br><br>NaviAppJapan は、JonnyKreng さんが開発した Navi App の日本語フォークです。素晴らしいナビゲーションアプリを作り、公開してくださったことに、心から感謝します。</div>
     <div class="notice">
       &copy;
       <a href="https://www.openstreetmap.org/copyright" target="_blank"
@@ -740,6 +741,7 @@
               experimental_enabled: e,
               brightness: isNaN(b) ? 40 : b,
               map_contrast: document.getElementById("map-contrast").checked,
+              walk_track_enabled: document.getElementById("walk-track").checked,
               show_destination_hint: sdh,
               show_dictation: sd,
               vibration_disabled: vd,

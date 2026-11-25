@@ -1,9 +1,12 @@
 import { haversine } from './server/routing';
 import { loadSearchBoth, loadUnits } from './helper';
+import type { Destination } from './index';
 import { MapHandler } from './map-handler';
 import { truncateUtf8 } from './japanese';
 
-export interface DictationResult { lat: number; lng: number; name: string; distance: string; }
+type Place = Destination & { name: string };
+
+export interface DictationResult extends Place { distance: string; }
 export let dictationResults: DictationResult[] = [];
 let lastQuery = '';
 let searchGeneration = 0;
@@ -38,7 +41,6 @@ function sendDictateResult(i: number, generation: number): void {
     () => sendDictateResult(i + 1, generation), (err) => console.error('Dictate result send failed: ' + err.error));
 }
 
-type Place = { name: string; lat: number; lng: number };
 function validPlace(p: Place): boolean {
   return !!p.name && typeof p.lat === 'number' && typeof p.lng === 'number' && isFinite(p.lat) && isFinite(p.lng) && Math.abs(p.lat) <= 90 && Math.abs(p.lng) <= 180;
 }
@@ -66,7 +68,10 @@ export async function dictateSearch(query: string, mapHandler: MapHandler, photo
     try {
       const data = await requestJson('https://api.openpoiapi.com/v1/suggest?q=' + q + '&limit=20&center=' + pos.lng + ',' + pos.lat);
       if (data && Array.isArray(data.suggestions)) data.suggestions.forEach((item: any) => {
-        const p = { name: item.name, lat: item.lat, lng: item.lng };
+        const p: Place = {
+          name: item.name, lat: item.lat, lng: item.lng,
+          licenses: item.licenses, attributions: item.attributions,
+        };
         if (validPlace(p)) { places.push(p); poiCount++; }
       });
     } catch (e) { console.error('OpenPOI search failed:', e); }

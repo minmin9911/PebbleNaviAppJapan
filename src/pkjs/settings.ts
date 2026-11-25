@@ -10,6 +10,8 @@ import {
   saveExperimentalEnabled,
   loadSettings,
   saveSettings as saveNavSettings,
+  loadWalkTrackEnabled,
+  saveWalkTrackEnabled,
   loadMapContrast,
   saveMapContrast,
   loadBrightness,
@@ -48,6 +50,7 @@ export function buildSettings(userLat?: number, userLng?: number): string {
   html = html.replace('__DESTINATIONS__', JSON.stringify(destinations));
   html = html.replace('__UNITS_METRIC_CHECKED__', units === 'metric' ? ' checked' : '');
   html = html.replace('__UNITS_IMPERIAL_CHECKED__', units === 'imperial' ? ' checked' : '');
+  html = html.replace('__WALK_TRACK_CHECKED__', loadWalkTrackEnabled() ? ' checked' : '');
   html = html.replace('__MAP_CONTRAST_CHECKED__', loadMapContrast() ? ' checked' : '');
   html = html.replace('__EXPERIMENTAL_CHECKED__', experimental ? ' checked' : '');
   html = html.replace(/__BRIGHTNESS_VALUE__/g, String(brightness));
@@ -84,6 +87,7 @@ export function saveSettings(response: string): Destination | undefined {
     if (data.experimental_enabled !== undefined) {
       saveExperimentalEnabled(data.experimental_enabled);
     }
+    if (typeof data.walk_track_enabled === 'boolean') saveWalkTrackEnabled(data.walk_track_enabled);
     if (typeof data.map_contrast === 'boolean') saveMapContrast(data.map_contrast);
     if (data.brightness !== undefined) {
       saveBrightness(data.brightness);

@@ -11,28 +11,40 @@ export class WalkTrack {
   private smooth?: Point;
   private pending: Point[] = [];
   private walking = false;
+  private enabled = false;
   private count = 0;
   private readonly maxPoints = 1200;
   private lastReceiptTime?: number;
   private lastSourceTime?: number;
   private lastClockTime?: number;
 
+  public setEnabled(enabled: boolean): void {
+    if (enabled !== this.enabled) {
+      this.enabled = enabled;
+      this.resetCurrentSegment();
+    }
+  }
+
+  private resetCurrentSegment(): void {
+    this.last = undefined;
+    this.smooth = undefined;
+    this.pending = [];
+    this.lastReceiptTime = undefined;
+    this.lastSourceTime = undefined;
+    this.lastClockTime = undefined;
+  }
+
   public setMode(mode: string | undefined): void {
     const walking = mode === 'walking';
     if (walking !== this.walking) {
-      this.last = undefined;
-      this.smooth = undefined;
-      this.pending = [];
-      this.lastReceiptTime = undefined;
-      this.lastSourceTime = undefined;
-      this.lastClockTime = undefined;
+      this.resetCurrentSegment();
       this.walking = walking;
     }
   }
 
   public update(pos: GeolocationPosition, mode: string | undefined): void {
     this.setMode(mode);
-    if (!this.walking) return;
+    if (!this.enabled || !this.walking) return;
     const c = pos.coords;
     if (!c || typeof c.latitude !== 'number' || typeof c.longitude !== 'number' || !isFinite(c.latitude) || !isFinite(c.longitude) || Math.abs(c.latitude) > 90 || Math.abs(c.longitude) > 180) return;
 
@@ -83,11 +95,11 @@ export class WalkTrack {
   }
 
   public hasCurrentSegment(): boolean {
-    return this.walking && this.last !== undefined;
+    return this.enabled && this.walking && this.last !== undefined;
   }
 
   public getSegments(): TrackSegments {
-    return this.walking ? this.segments.map((segment) => segment.slice()) : [];
+    return this.enabled && this.walking ? this.segments.map((segment) => segment.slice()) : [];
   }
 
   private start(point: Point): void {

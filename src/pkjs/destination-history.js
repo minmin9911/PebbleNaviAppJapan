@@ -24,7 +24,8 @@ function rememberDestination(destination) {
     var history = loadDestinationHistory().filter(function (d) {
         return d.lat !== destination.lat || d.lng !== destination.lng;
     });
-    history.unshift({ lat: destination.lat, lng: destination.lng, name: destination.name });
+    var lat = destination.lat, lng = destination.lng, name = destination.name, licenses = destination.licenses, attributions = destination.attributions;
+    history.unshift({ lat: lat, lng: lng, name: name, licenses: licenses, attributions: attributions });
     try {
         localStorage.setItem(KEY, JSON.stringify(history.slice(0, LIMIT)));
     }

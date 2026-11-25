@@ -183,6 +183,7 @@ var MapHandler = /** @class */ (function () {
             .subscribe();
         // Set initial Data (load saved settings or use defaults)
         var saved = (0, helper_1.loadSettings)();
+        this.track.setEnabled((0, helper_1.loadWalkTrackEnabled)());
         this.rotationMode = saved.rotationMode;
         this.rotationStrategy = saved.rotationStrategy === 'heading' ? 'heading' : 'route';
         this.mapState.next(__assign(__assign({}, this.mapState.value), { zoom: saved.zoom, mode: saved.mode, width: w, height: h, rotationMode: saved.rotationMode, rotationStrategy: this.rotationStrategy }));
@@ -207,12 +208,13 @@ var MapHandler = /** @class */ (function () {
             console.log('Chunk size set to', size);
     };
     MapHandler.prototype.onSettingsChanged = function () {
+        this.track.setEnabled((0, helper_1.loadWalkTrackEnabled)());
         this.lastRenderTime = 0;
         this.lastRenderedState = null;
         var saved = (0, helper_1.loadSettings)();
         this.rotationMode = saved.rotationMode;
         this.rotationStrategy = saved.rotationStrategy === 'heading' ? 'heading' : 'route';
-        this.mapState.next(__assign(__assign({}, this.mapState.value), { rotationMode: this.rotationMode, rotationStrategy: this.rotationStrategy }));
+        this.mapState.next(__assign(__assign({}, this.mapState.value), { rotationMode: this.rotationMode, rotationStrategy: this.rotationStrategy, trackSegments: this.track.getSegments(), trackCanConnect: this.track.hasCurrentSegment() }));
     };
     MapHandler.prototype.getRouteMode = function () {
         var mode = this.mapState.value.mode;
