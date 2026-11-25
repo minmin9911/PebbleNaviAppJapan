@@ -548,13 +548,33 @@
 
       function render() {
           var l = document.getElementById("list");
+          while (l.firstChild) l.removeChild(l.firstChild);
           if (dests.length === 0) {
-              l.innerHTML = "<li class='empty'>保存済みの目的地はありません</li>";
-              return
+              var empty = document.createElement("li");
+              empty.className = "empty";
+              empty.textContent = "保存済みの目的地はありません";
+              l.appendChild(empty);
+              return;
           }
-          l.innerHTML = dests.map(function (d, i) {
-              return "<li class='dest'><span class='dest-name'>" + (d.name || d.lat + "," + d.lng) + "</span><button class='prev-btn' onclick='preview(" + i + ")'>プレビュー</button><button class='del-btn' onclick='remove(" + i + ")'>X</button></li>"
-          }).join("");
+          dests.forEach(function (d, i) {
+              var item = document.createElement("li");
+              item.className = "dest";
+              var name = document.createElement("span");
+              name.className = "dest-name";
+              name.textContent = d.name || d.lat + "," + d.lng;
+              var previewButton = document.createElement("button");
+              previewButton.className = "prev-btn";
+              previewButton.textContent = "プレビュー";
+              previewButton.onclick = function () { preview(i); };
+              var deleteButton = document.createElement("button");
+              deleteButton.className = "del-btn";
+              deleteButton.textContent = "X";
+              deleteButton.onclick = function () { remove(i); };
+              item.appendChild(name);
+              item.appendChild(previewButton);
+              item.appendChild(deleteButton);
+              l.appendChild(item);
+          });
       }
 
       function remove(i) {

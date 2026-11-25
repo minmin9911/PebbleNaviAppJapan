@@ -47,7 +47,6 @@ export function buildSettings(userLat?: number, userLng?: number): string {
   html = html.replace('__ROTATION_ROUTE_CHECKED__', rotation === 'route' ? ' checked' : '');
   html = html.replace('__ROTATION_HEADING_CHECKED__', rotation === 'heading' ? ' checked' : '');
   html = html.replace('__SEARCH_BOTH_CHECKED__', loadSearchBoth() ? ' checked' : '');
-  html = html.replace('__DESTINATIONS__', JSON.stringify(destinations));
   html = html.replace('__UNITS_METRIC_CHECKED__', units === 'metric' ? ' checked' : '');
   html = html.replace('__UNITS_IMPERIAL_CHECKED__', units === 'imperial' ? ' checked' : '');
   html = html.replace('__WALK_TRACK_CHECKED__', loadWalkTrackEnabled() ? ' checked' : '');
@@ -65,6 +64,8 @@ export function buildSettings(userLat?: number, userLng?: number): string {
   html = html.replace('__USER_LAT__', userLat !== undefined ? String(userLat) : 'undefined');
   html = html.replace('__USER_LNG__', userLng !== undefined ? String(userLng) : 'undefined');
   html = html.replace('__HAS_USER_POS__', userLat !== undefined ? 'true' : 'false');
+  // script 要素の終了タグを防ぎ、置換文字列中の $ もそのまま保持する。
+  html = html.replace('__DESTINATIONS__', () => JSON.stringify(destinations).replace(/</g, '\\u003c'));
   return html;
 }
 
