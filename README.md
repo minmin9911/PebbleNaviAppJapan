@@ -1,132 +1,49 @@
-# Store listsings
-https://apps.rebble.io/en_US/application/6a2ec9ab000bc200090963fc
-https://apps.repebble.com/e5e4d6c0ecbd44b980379456
+# NaviAppJapan
 
-# Navi App
+本アプリケーションは [Navi App](https://github.com/JonnyKreng/pebble-navi) の日本語化フォークです。日本語版独自の機能をいくつか加えています。
 
-Turn-by-turn navigation for Pebble smartwatches.
+スマートフォンの Pebble アプリの設定画面から行き先を検索し、時計で道順を確認できます。よく行く場所を保存して、時計から選ぶこともできます。
 
-![emery](screenshots/emery1.png)
-![emery](screenshots/emery2.png)
-![emery](screenshots/emery3.png)
-![emery](screenshots/emery4.png)
-![emery](screenshots/emery5.png)
+## 主な機能
 
-![gabbro](screenshots/gabbro1.png)
-![gabbro](screenshots/gabbro2.png)
-![gabbro](screenshots/gabbro3.png)
-![gabbro](screenshots/gabbro4.png)
-![gabbro](screenshots/gabbro5.png)
+- スマートフォンの設定画面から目的地を検索し、お気に入りに登録せずに案内を開始
+- お気に入りの地点の保存と、時計からの目的地・履歴の選択
+- 時計で地図と経路、次の曲がり角までの距離や方向を表示
+- 徒歩・自転車・車の経路検索
+- 地図を北固定・案内方向・進行方向に合わせて表示
+- 徒歩の移動軌跡を地図に表示（初期設定は OFF）
+- 地図を見やすくするメリハリ表示や、案内文字サイズの設定
+- 時計からの音声入力による目的地検索
 
-![chalk](screenshots/chalk1.png)
-![chalk](screenshots/chalk2.png)
-![chalk](screenshots/chalk3.png)
-![chalk](screenshots/chalk4.png)
-![chalk](screenshots/chalk5.png)
+## 使い方
 
-![basalt](screenshots/basalt1.png)
-![basalt](screenshots/basalt2.png)
-![basalt](screenshots/basalt3.png)
-![basalt](screenshots/basalt4.png)
-![basalt](screenshots/basalt5.png)
+1. Pebble アプリで NaviAppJapan の設定画面を開きます。
+2. 目的地を検索し、候補を選んで案内を開始します。よく使う場所は保存することもできます。
+3. 時計で地図と案内を確認します。保存した地点や目的地履歴は時計から選べます。
 
-![aplite/diorite/flint](screenshots/aplite_diorite_flint1.png)
-![aplite/diorite/flint](screenshots/aplite_diorite_flint2.png)
-![aplite/diorite/flint](screenshots/aplite_diorite_flint3.png)
-![aplite/diorite/flint](screenshots/aplite_diorite_flint4.png)
-![aplite/diorite/flint](screenshots/aplite_diorite_flint5.png)
+## 利用にあたって
 
-## Features
+- 日本語の表示には、時計に日本語を表示できるフォントが必要です。
+- 地図・経路・地点の情報は各提供元のデータに基づきます。実際の道路状況や目的地の入口を確認し、安全に注意してご利用ください。
+- 目的地の検索や経路・地図の取得には、スマートフォンの通信と位置情報が必要です。利用する機能に応じ、現在地・目的地の座標、地図の表示範囲や検索語が外部サービスに送信されます。
+- 案内を開始した目的地は、お気に入りに登録しない場合も、スマートフォン側の履歴に最大20件保存されます。
+- 音声認識の精度は Pebble 側の認識機能や設定、利用環境に依存します。
+- 案内中は位置情報や通信を使用します。使い終わったらアプリを終了してください。
 
-- Turn-by-turn navigation on your wrist
-- Map rendering with OpenStreetMap tiles
-- Destination selection from saved locations
-- Save current location
-- Rotation mode — follow your heading
-- Supports Pebble Time 2 (emery), Pebble Time Round (gabbro/chalk), Pebble Time/Time Steel (basalt), and Pebble 2/Classic (aplite/diorite/flint)
+## Acknowledgements
 
-## Architecture
+NaviAppJapan is a Japanese fork of [Navi App by JonnyKreng](https://github.com/JonnyKreng/pebble-navi). Thank you, JonnyKreng, for creating and sharing this wonderful navigation app.
 
-- **`src/c/`** — Watch C code
-  - `main.c` — App entry point, message handling, routing state
-  - `navigation.c` / `navigation.h` — Map layer rendering, bitmap management, rotation
-  - `menu.c` / `menu.h` — Menu overlay for destination selection
-- **`src/pkjs/`** — Phone-side TypeScript (compiled to JS in-place)
-  - `index.ts` — App lifecycle, Pebble AppMessage handling
-  - `map-handler.ts` — Tile coordinate fetch, render-to-chunks pipeline
-  - `destionations.ts` — Destination list management
-  - `message-queue.ts` — Serialized AppMessage delivery with ack/nack tracking
-  - `helper.ts` — Settings persistence, RLE encoding, ASCII normalization
-  - `settings.ts` — Settings page (destinations, units)
-  - `server/` — OSM tile fetch, routing (OSRM), Pebble-palette rendering, localStorage cache
-    - `osm.ts` — Tile URL construction and coordinate math
-    - `routing.ts` — OSRM route request and response parsing
-    - `renderer.ts` — Tile compositing and route overlay
-    - `stateRenderer.ts` — Full map state → bitmap render pipeline
-    - `pebble-palette.ts` — Image quantization to Pebble's 64-color palette
-    - `tile-cache.ts` — LocalStorage tile caching with LRU eviction
-    - `polyfills.ts` — ES5 compatibility shims
+## 地図・検索サービス
 
-RLE-compressed bitmap chunks are sent to the watch via `AppMessage`.
+地図は OpenStreetMap、経路は FOSSGIS の OSRM、地点検索は OpenPOI、Photon、国土地理院の住所検索を利用しています。出典や関連情報は [ATTRIBUTIONS.md](ATTRIBUTIONS.md) をご覧ください。
 
-## Build
+## 開発
 
-```sh
-npm run tsc          # TypeScript compile only
-npm run build        # tsc + pebble build (full)
-npm run start        # build + install to emery emulator
-npm run push         # build + install to phone
-npm run format       # prettier --write "src/**/*.ts"
-```
+時計側は C、スマートフォン側は TypeScript で実装しています。開発には [CloudPebble](https://cloudpebble.repebble.com/) を使用しています。
 
-Requires the [Pebble SDK](https://developer.rebble.io/)
+GitHub のリポジトリから CloudPebble にソースを取り込み、ビルドします。実機へのインストールには、スマートフォンの Pebble アプリで Development Connect を使用します。
 
-## Getting Started
+## ライセンス
 
-```sh
-# Clone and install dependencies
-git clone https://github.com/jonny/pebble-navi
-cd pebble-navi
-npm install
-
-# Run on the emery (Pebble Time 2) emulator
-npm run start
-
-# Run on gabbro (Pebble Time Round) emulator
-npm run debug-round-2
-
-# Build and install to a phone via Pebble app
-npm run push
-
-# Debug (build + install + logs)
-npm run debug-time-2   # emery
-npm run debug-round-2  # gabbro
-npm run debug-duo      # flint
-```
-
-Before running, start the Pebble emulator from the Pebble SDK, or connect your phone with the Pebble app.
-
-## Phone Settings
-
-Once installed, open the app in the Pebble mobile app and tap the gear icon to configure:
-
-- **Saved Destinations** — Add locations by address or raw `lat,lng` coordinates; delete existing ones
-- **Units** — Metric or imperial
-
-Settings are persisted in the phone's `localStorage`.
-
-## Key Details
-
--   `tsconfig.json` uses `ignoreDeprecations: "6.0"` (TS 6.x, ES5 target).
--   Message keys are defined in `package.json` `pebble.messageKeys`. `CMakeLists.txt` generates `message_keys.auto.h` for CLion IDE support; the real build uses `waf`.
--   Targets: `emery`, `gabbro`, `chalk`, `basalt`, `aplite`, `diorite`, `flint`.
-
-## Data Attribution
-
-Map data © [OpenStreetMap](https://www.openstreetmap.org) contributors (ODbL).
-Routing via [OSRM](http://project-osrm.org/).
-See [ATTRIBUTIONS.md](ATTRIBUTIONS.md) for details.
-
-## License
-
-[GNU General Public License v3.0](LICENSE)
+[GNU General Public License v3.0](LICENSE)。地図データや外部サービスには、それぞれの利用条件が適用されます。
