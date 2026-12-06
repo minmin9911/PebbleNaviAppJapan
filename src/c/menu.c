@@ -111,11 +111,17 @@ static void menu_layer_update_proc(Layer* layer, GContext* ctx)
         graphics_context_set_text_color(ctx, GColorWhite);
         graphics_draw_text(ctx, dictation_get_name(s_selected_index),
                            fonts_get_system_font(FONT_KEY_GOTHIC_14_BOLD),
-                           GRect(0, 0, bounds.size.w - 24, 22), GTextOverflowModeTrailingEllipsis,
+                           GRect(0, 0, bounds.size.w, 22), GTextOverflowModeTrailingEllipsis,
                            GTextAlignmentCenter, NULL);
+        graphics_context_set_fill_color(ctx, GColorBulgarianRose);
+        graphics_fill_rect(ctx, GRect(bounds.size.w - 30, 27, 30, 25), 4, GCornersLeft);
         graphics_draw_text(ctx, "+", fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD),
-                           GRect(bounds.size.w - 24, 0, 24, 22), GTextOverflowModeTrailingEllipsis,
+                           GRect(bounds.size.w - 30, 25, 30, 25), GTextOverflowModeTrailingEllipsis,
                            GTextAlignmentCenter, NULL);
+        graphics_fill_rect(ctx, GRect(bounds.size.w - 36, bounds.size.h / 2 - 12, 36, 25), 4, GCornersLeft);
+        graphics_draw_text(ctx, "GO", fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD),
+                           GRect(bounds.size.w - 36, bounds.size.h / 2 - 14, 36, 25),
+                           GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
         if (!s_preview_ready) {
             graphics_context_set_fill_color(ctx, GColorBlack);
             graphics_fill_rect(ctx, GRect(0, bounds.size.h - 24, bounds.size.w, 24), 0, GCornerNone);
