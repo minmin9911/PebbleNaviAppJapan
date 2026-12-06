@@ -111,7 +111,10 @@ static void menu_layer_update_proc(Layer* layer, GContext* ctx)
         graphics_context_set_text_color(ctx, GColorWhite);
         graphics_draw_text(ctx, dictation_get_name(s_selected_index),
                            fonts_get_system_font(FONT_KEY_GOTHIC_14_BOLD),
-                           GRect(0, 0, bounds.size.w, 22), GTextOverflowModeTrailingEllipsis,
+                           GRect(0, 0, bounds.size.w - 24, 22), GTextOverflowModeTrailingEllipsis,
+                           GTextAlignmentCenter, NULL);
+        graphics_draw_text(ctx, "+", fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD),
+                           GRect(bounds.size.w - 24, 0, 24, 22), GTextOverflowModeTrailingEllipsis,
                            GTextAlignmentCenter, NULL);
         if (!s_preview_ready) {
             graphics_context_set_fill_color(ctx, GColorBlack);

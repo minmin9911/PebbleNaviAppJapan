@@ -344,7 +344,7 @@ export class MapHandler {
   public showPreview(destination: Destination, token: number): void {
     const state = this.mapState.value;
     if (!state.preview) this.previewZoom = state.zoom;
-    this.mapState.next({ ...state, preview: { lat: destination.lat, lng: destination.lng, token } });
+    this.mapState.next({ ...state, zoom: 17, preview: { lat: destination.lat, lng: destination.lng, token } });
   }
 
   public closePreview(): void {

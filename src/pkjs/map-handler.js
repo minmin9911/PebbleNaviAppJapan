@@ -274,7 +274,7 @@ var MapHandler = /** @class */ (function () {
         var state = this.mapState.value;
         if (!state.preview)
             this.previewZoom = state.zoom;
-        this.mapState.next(__assign(__assign({}, state), { preview: { lat: destination.lat, lng: destination.lng, token: token } }));
+        this.mapState.next(__assign(__assign({}, state), { zoom: 17, preview: { lat: destination.lat, lng: destination.lng, token: token } }));
     };
     MapHandler.prototype.closePreview = function () {
         var _a;
