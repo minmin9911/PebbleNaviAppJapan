@@ -323,7 +323,18 @@
     </div>
     <button onclick="searchPhotonManually('route-addr')">Photonでも探す</button>
     <div id="route-selected" style="margin: 8px 0"></div>
-    <button onclick="startTemporaryRoute()">選択した地点へ案内開始</button>
+    <button onclick="showTemporaryMap()">選択した地点を地図で確認</button>
+    <div id="temporary-map-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:1100; align-items:center; justify-content:center; padding:16px">
+      <div style="background:var(--bg-page); padding:16px; border-radius:8px; width:100%; max-width:400px; box-sizing:border-box">
+        <div id="temporary-map-label" style="margin-bottom:8px; overflow-wrap:anywhere"></div>
+        <canvas id="temporary-map" style="width:100%; display:block; background:#2a2a2a"></canvas>
+        <div style="font-size:11px; margin:4px 0"><a href="https://www.openstreetmap.org/copyright" target="_blank" style="color:var(--accent)">© OpenStreetMap contributors</a></div>
+        <div id="temporary-map-status" role="status" style="margin:4px 0"></div>
+        <button id="temporary-map-confirm" onclick="startTemporaryRoute()" disabled>ここへ案内</button>
+        <button id="temporary-map-retry" onclick="showTemporaryMap()" style="display:none">地図を再読み込み</button>
+        <button onclick="closeTemporaryMap()">選び直す</button>
+      </div>
+    </div>
     <h1 style="margin-top: 24px">保存済みの目的地</h1>
     <ul id="list"></ul>
     <button class="add-btn" onclick="openAddModal()">＋ 地点を追加する</button>
@@ -607,6 +618,12 @@
           xhr.onerror = xhr.ontimeout = function () { finish(true); };
           xhr.send();
       }
+      function placeType(name, category, osmKey, osmValue) {
+          var tags = [category || "", osmKey || "", osmValue || ""].join(" ").toLowerCase();
+          if (/bus[_ -]?(stop|station)|バス停|バス乗り場/.test(tags) || /バス停|バス乗り場/.test(name)) return "バス停";
+          if (/\b(station|halt|train[_ -]?station|subway[_ -]?station)\b|鉄道駅|地下鉄駅/.test(tags) || /駅$/.test(name)) return "駅";
+          return "";
+      }
       function searchPlacesFromPoi(query, callback, photonOnly) {
           if (!photonOnly && !_hasUserPos && query.length <= 2) return callback(true, []);
           var center = _hasUserPos ? "&center=" + _userLng + "," + _userLat : "";
@@ -615,7 +632,8 @@
               var openPoiFailed = !photonOnly && (err || !data || !Array.isArray(data.suggestions));
               if (photonOnly || openPoiFailed) data = {suggestions: []};
               var places = data.suggestions.filter(function (p) { return p.name && typeof p.lat === "number" && typeof p.lng === "number" && isFinite(p.lat) && isFinite(p.lng) && Math.abs(p.lat) <= 90 && Math.abs(p.lng) <= 180; }).map(function (p) {
-                  return {name: p.name, lat: p.lat, lng: p.lng, label: p.name + (p.address ? " — " + p.address : "") + " [OpenPOI" + (p.category ? " / " + p.category : "") + "]", licenses: p.licenses, attributions: p.attributions};
+                  var type = placeType(p.name, p.category);
+                  return {name: p.name, lat: p.lat, lng: p.lng, type: type, label: (type ? "【" + type + "】" : "") + p.name + (p.address ? " — " + p.address : "") + " [OpenPOI" + (p.category ? " / " + p.category : "") + "]", licenses: p.licenses, attributions: p.attributions};
               });
               if (places.length && !both) return callback(false, places);
               requestJson("https://photon.komoot.io/api/?q=" + encodeURIComponent(query) + "&limit=7" + (_hasUserPos ? "&lat=" + _userLat + "&lon=" + _userLng : ""), function (photonErr, photon) {
@@ -623,8 +641,9 @@
                   photon.features.forEach(function (f) {
                       var p = f.properties || {}, c = f.geometry && f.geometry.coordinates;
                       if (!p.name || !c || typeof c[0] !== "number" || typeof c[1] !== "number" || !isFinite(c[0]) || !isFinite(c[1]) || Math.abs(c[0]) > 180 || Math.abs(c[1]) > 90) return;
-                      if (places.some(function (existing) { return existing.name === p.name; })) return;
-                      places.push({name: p.name, lat: c[1], lng: c[0], label: p.name + (p.city ? ", " + p.city : "") + (p.country ? ", " + p.country : "") + " [Photon" + (p.osm_value ? " / " + p.osm_value : "") + "]"});
+                      var type = placeType(p.name, "", p.osm_key, p.osm_value);
+                      if (places.some(function (existing) { return existing.name === p.name && existing.type === type && Math.abs(existing.lat - c[1]) < 0.0001 && Math.abs(existing.lng - c[0]) < 0.0001; })) return;
+                      places.push({name: p.name, lat: c[1], lng: c[0], type: type, label: (type ? "【" + type + "】" : "") + p.name + (p.city ? ", " + p.city : "") + (p.country ? ", " + p.country : "") + " [Photon" + (p.osm_value ? " / " + p.osm_value : "") + "]"});
                   });
                   callback(false, places);
               });
@@ -707,9 +726,60 @@
           _temporaryDestination = place;
           document.getElementById("route-selected").textContent = place ? "選択中: " + place.label : "";
       });
+      var _temporaryMapVersion = 0;
+      var _temporaryMapReady = false;
+      function closeTemporaryMap() {
+          ++_temporaryMapVersion;
+          _temporaryMapReady = false;
+          document.getElementById("temporary-map-modal").style.display = "none";
+      }
+      function showTemporaryMap() {
+          if (!_temporaryDestination) { alert("候補から目的地を選択してください"); return; }
+          var version = ++_temporaryMapVersion, d = _temporaryDestination;
+          _temporaryMapReady = false;
+          document.getElementById("temporary-map-confirm").disabled = true;
+          document.getElementById("temporary-map-retry").style.display = "none";
+          document.getElementById("temporary-map-status").textContent = "地図を読み込み中...";
+          document.getElementById("temporary-map-label").textContent = d.label;
+          document.getElementById("temporary-map-modal").style.display = "flex";
+          var cv = document.getElementById("temporary-map");
+          cv.width = Math.max(1, Math.min(window.innerWidth - 64, 368));
+          cv.height = Math.round(cv.width * 0.7);
+          var cx = cv.getContext("2d"), zoom = 16, size = 256;
+          var point = worldPx(Math.max(-85.05112878, Math.min(85.05112878, d.lat)), d.lng, zoom);
+          var left = point.wx - cv.width / 2, top = point.wy - cv.height / 2;
+          cx.fillStyle = "#2a2a2a"; cx.fillRect(0, 0, cv.width, cv.height);
+          var tiles = [], n = Math.pow(2, zoom), loaded = 0, failed = 0;
+          for (var x = Math.floor(left / size); x <= Math.floor((left + cv.width) / size); x++) {
+              for (var y = Math.floor(top / size); y <= Math.floor((top + cv.height) / size); y++) {
+                  if (y < 0 || y >= n) continue;
+                  (function (drawX, tileY) {
+                      tiles.push(loadTile(zoom, ((drawX % n) + n) % n, tileY).then(function (tile) {
+                          if (version !== _temporaryMapVersion) return;
+                          if (tile) { cx.drawImage(tile.img, drawX * size - left, tileY * size - top, size, size); loaded++; }
+                          else failed++;
+                      }));
+                  })(x, y);
+              }
+          }
+          Promise.all(tiles).then(function () {
+              if (version !== _temporaryMapVersion) return;
+              if (!loaded || failed) {
+                  document.getElementById("temporary-map-status").textContent = "地図を読み込めませんでした。再読み込みしてください。";
+                  document.getElementById("temporary-map-retry").style.display = "inline-block";
+                  return;
+              }
+              cx.beginPath(); cx.arc(cv.width / 2, cv.height / 2, 8, 0, Math.PI * 2);
+              cx.fillStyle = "#ff3333"; cx.fill(); cx.strokeStyle = "#fff"; cx.lineWidth = 2; cx.stroke();
+              _temporaryMapReady = true;
+              document.getElementById("temporary-map-status").textContent = "";
+              document.getElementById("temporary-map-confirm").disabled = false;
+          });
+      }
       function startTemporaryRoute() {
           if (!_temporaryDestination) { alert("候補から目的地を選択してください"); return; }
-          if (confirm(_temporaryDestination.label + " への案内を開始しますか？")) saveAndClose(_temporaryDestination);
+          if (!_temporaryMapReady) return;
+          saveAndClose(_temporaryDestination);
       }
 
       function toNum(s) {

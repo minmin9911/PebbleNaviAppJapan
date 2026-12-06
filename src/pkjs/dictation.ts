@@ -4,7 +4,7 @@ import type { Destination } from './index';
 import { MapHandler } from './map-handler';
 import { truncateUtf8 } from './japanese';
 
-type Place = Destination & { name: string };
+type Place = Destination & { name: string; displayName?: string };
 
 export interface DictationResult extends Place { distance: string; }
 export let dictationResults: DictationResult[] = [];
@@ -34,10 +34,18 @@ function requestJson(url: string): Promise<any> {
   });
 }
 
+function photonDisplayName(name: string, properties: any): string {
+  const tags = [properties.category || '', properties.osm_key || '', properties.osm_value || ''].join(' ').toLowerCase();
+  let type = '';
+  if (/bus[_ -]?(stop|station)|バス停|バス乗り場/.test(tags) || /バス停|バス乗り場/.test(name)) type = 'バス停';
+  else if (/\b(railway station|railway halt|railway tram_stop|train[_ -]?station|subway[_ -]?station)\b/.test(tags) || /駅$/.test(name)) type = '駅';
+  return type ? `[${type}] ${name}` : name;
+}
+
 function sendDictateResult(i: number, generation: number): void {
   if (generation !== searchGeneration || i >= dictationResults.length) return;
   const r = dictationResults[i];
-  Pebble.sendAppMessage({ DICTATE_RESULT_INDEX: i, DICTATE_RESULT_NAME: truncateUtf8(r.name, 60), DICTATE_RESULT_DISTANCE: r.distance },
+  Pebble.sendAppMessage({ DICTATE_RESULT_INDEX: i, DICTATE_RESULT_NAME: truncateUtf8(r.displayName || r.name, 60), DICTATE_RESULT_DISTANCE: r.distance },
     () => sendDictateResult(i + 1, generation), (err) => console.error('Dictate result send failed: ' + err.error));
 }
 
@@ -81,8 +89,12 @@ export async function dictateSearch(query: string, mapHandler: MapHandler, photo
       const data = await requestJson('https://photon.komoot.io/api/?q=' + q + '&limit=7&lat=' + pos.lat + '&lon=' + pos.lng);
       if (data && Array.isArray(data.features)) data.features.forEach((f: any) => {
         const c = f.geometry && f.geometry.coordinates;
-        const p = { name: f.properties && f.properties.name, lat: c && c[1], lng: c && c[0] };
-        if (validPlace(p) && !places.some((existing) => existing.name === p.name)) places.push(p);
+        const properties = f.properties || {};
+        const p: Place = { name: properties.name, lat: c && c[1], lng: c && c[0] };
+        if (p.name) p.displayName = photonDisplayName(p.name, properties);
+        if (validPlace(p) && !places.some((existing) => existing.name === p.name &&
+          (existing.displayName || existing.name) === (p.displayName || p.name) &&
+          haversine(existing.lat, existing.lng, p.lat, p.lng) < 30)) places.push(p);
       });
     } catch (e) { console.error('Photon search failed:', e); }
   }

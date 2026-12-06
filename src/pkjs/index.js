@@ -15,6 +15,7 @@ var location = new rxjs_1.Subject();
 var navigationWatcher;
 var mapHandler;
 var displayedHistory = [];
+var previewDestination;
 function startDestination(handler, destination) {
     handler.selectRoute(destination);
     (0, destination_history_1.rememberDestination)(destination);
@@ -79,14 +80,28 @@ catch (e) {
                     (0, dictation_1.dictateSearch)(payload.DICTATE_TEXT, mapHandler);
                 }
                 if (payload.DICTATE_SELECT_INDEX !== undefined) {
-                    var idx = payload.DICTATE_SELECT_INDEX;
-                    if (idx === 255) {
+                    var selection = payload.DICTATE_SELECT_INDEX;
+                    if (selection === 255) {
                         (0, dictation_1.repeatDictateSearch)(mapHandler);
                         return;
                     }
+                    var idx = selection & 255;
                     var result = dictation_1.dictationResults[idx];
                     if (result) {
-                        startDestination(mapHandler, result);
+                        var token = selection >>> 8;
+                        previewDestination = { destination: result, token: token };
+                        mapHandler.showPreview(result, token);
+                    }
+                }
+                if (payload.DICTATE_PREVIEW_ACTION !== undefined) {
+                    var action = payload.DICTATE_PREVIEW_ACTION;
+                    if (previewDestination && previewDestination.token === (action >>> 1)) {
+                        var destination = previewDestination.destination;
+                        previewDestination = undefined;
+                        if (action & 1)
+                            startDestination(mapHandler, destination);
+                        else
+                            mapHandler.closePreview();
                     }
                 }
                 if (payload.SAVE_CURRENT_LOCATION !== undefined) {

@@ -44,6 +44,7 @@ var TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 var UA = 'pebble-map-renderer/1.0';
 function worldPixel(lat, lng, zoom) {
     var n = Math.pow(2, zoom);
+    lat = Math.max(-85.05112878, Math.min(85.05112878, lat));
     var x = (lng + 180) / 360;
     var y = (1 -
         Math.log(Math.tan((lat * Math.PI) / 180) + 1 / Math.cos((lat * Math.PI) / 180)) / Math.PI) /

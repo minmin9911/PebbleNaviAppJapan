@@ -114,6 +114,7 @@ var MapHandler = /** @class */ (function () {
             var minUpdateTimeMs = minUpdateSecs * 1000;
             if (_this.lastRenderedState !== null && minUpdateTimeMs > 0) {
                 var isManualAction = state.zoom !== _this.lastRenderedState.zoom ||
+                    state.preview !== _this.lastRenderedState.preview ||
                     state.mode !== _this.lastRenderedState.mode ||
                     state.rotationMode !== _this.lastRenderedState.rotationMode ||
                     state.rotationStrategy !== _this.lastRenderedState.rotationStrategy ||
@@ -138,7 +139,7 @@ var MapHandler = /** @class */ (function () {
             _this.pendingRender = false;
             _this.rendering = true;
         }), (0, rxjs_1.tap)(function (state) {
-            if (_this.existingRoute !== undefined &&
+            if (!state.preview && _this.existingRoute !== undefined &&
                 state.currentPos !== undefined &&
                 state.dest !== undefined) {
                 var d = (0, routing_1.distanceToRoute)(state.currentPos.lat, state.currentPos.lng, _this.existingRoute.coordinates);
@@ -164,6 +165,7 @@ var MapHandler = /** @class */ (function () {
             }), (0, rxjs_1.map)(function (output) { return ({ output: output, state: state }); }), (0, rxjs_1.catchError)(function (err) {
                 console.error('Map render error:', err);
                 _this.rendering = false;
+                _this.reportPreviewFailure(state.preview);
                 if (_this.pendingRender)
                     _this.scheduleRender(0);
                 return rxjs_1.EMPTY;
@@ -172,7 +174,16 @@ var MapHandler = /** @class */ (function () {
             var output = _a.output, state = _a.state;
             _this.lastRenderTime = Date.now();
             _this.lastRenderedState = state;
-            _this.onMapRendered(output, state.currentPos);
+            if (state.preview !== _this.mapState.value.preview ||
+                state.dest !== _this.mapState.value.dest || state.origin !== _this.mapState.value.origin) {
+                _this.pendingRender = true;
+            }
+            else if (state.preview) {
+                _this.queueBitmap(output.pixels, output.trackOccupancy, state.preview, output.tilesComplete);
+            }
+            else {
+                _this.onMapRendered(output, state.currentPos);
+            }
             if (_this.pendingRender)
                 _this.scheduleRender(0);
         }), (0, rxjs_1.catchError)(function (err) {
@@ -259,7 +270,23 @@ var MapHandler = /** @class */ (function () {
         }
         this.mapState.next(__assign(__assign({}, this.mapState.value), { currentPos: currentPos, bearing: (_a = pos.coords.heading) !== null && _a !== void 0 ? _a : undefined, smoothedHeading: smoothedHeading, trackSegments: this.track.getSegments(), trackCanConnect: this.track.hasCurrentSegment() }));
     };
+    MapHandler.prototype.showPreview = function (destination, token) {
+        var state = this.mapState.value;
+        if (!state.preview)
+            this.previewZoom = state.zoom;
+        this.mapState.next(__assign(__assign({}, state), { preview: { lat: destination.lat, lng: destination.lng, token: token } }));
+    };
+    MapHandler.prototype.closePreview = function () {
+        var _a;
+        var state = this.mapState.value;
+        if (!state.preview)
+            return;
+        var zoom = (_a = this.previewZoom) !== null && _a !== void 0 ? _a : state.zoom;
+        this.previewZoom = undefined;
+        this.mapState.next(__assign(__assign({}, state), { preview: undefined, zoom: zoom }));
+    };
     MapHandler.prototype.selectRoute = function (destination) {
+        var _a;
         if (test_data_1.ENABLE_LOGS)
             console.info('selectRoute');
         this.arrivalSamples = 0;
@@ -269,7 +296,9 @@ var MapHandler = /** @class */ (function () {
         this.lastVibrateStepKey = '';
         this.existingRoute = undefined;
         var state = this.mapState.value;
-        this.mapState.next(__assign(__assign({}, state), { dest: destination, origin: state.currentPos }));
+        var zoom = state.preview ? ((_a = this.previewZoom) !== null && _a !== void 0 ? _a : state.zoom) : state.zoom;
+        this.previewZoom = undefined;
+        this.mapState.next(__assign(__assign({}, state), { preview: undefined, zoom: zoom, dest: destination, origin: state.currentPos }));
     };
     MapHandler.prototype.getCurrentPosition = function () {
         return this.mapState.value.currentPos;
@@ -317,7 +346,8 @@ var MapHandler = /** @class */ (function () {
         var newZoom = state.zoom ? state.zoom + zoom : DEFAULT_ZOOM;
         newZoom = Math.max(1, Math.min(18, newZoom));
         this.mapState.next(__assign(__assign({}, state), { zoom: newZoom }));
-        (0, helper_1.saveSettings)({ zoom: newZoom, mode: state.mode, rotationMode: this.rotationMode, rotationStrategy: this.rotationStrategy });
+        if (!state.preview)
+            (0, helper_1.saveSettings)({ zoom: newZoom, mode: state.mode, rotationMode: this.rotationMode, rotationStrategy: this.rotationStrategy });
     };
     MapHandler.prototype.clearManeuver = function () {
         this.pendingGuidance = { dict: { NAV_MANEUVER: 0, ARRIVED: 0 } };
@@ -341,14 +371,39 @@ var MapHandler = /** @class */ (function () {
         this.sendRouteToWatch({ route: renderOutput.route, nextStep: nextStep }, latestPos);
         this.queueBitmap(renderOutput.pixels, renderOutput.trackOccupancy);
     };
-    MapHandler.prototype.queueBitmap = function (pixels, occupancy) {
-        this.pendingPixels = { pixels: pixels, occupancy: occupancy };
+    MapHandler.prototype.queueBitmap = function (pixels, occupancy, preview, tilesComplete) {
+        if (tilesComplete === void 0) { tilesComplete = true; }
+        this.pendingPixels = { pixels: pixels, occupancy: occupancy, preview: preview, tilesComplete: tilesComplete };
+        this.flushMessages();
+    };
+    MapHandler.prototype.reportPreviewFailure = function (preview) {
+        if (!preview || preview !== this.mapState.value.preview)
+            return;
+        this.pendingPreviewFailure = preview;
         this.flushMessages();
     };
     MapHandler.prototype.flushMessages = function () {
         var _this = this;
         if (this.sending || this.guidanceSending)
             return;
+        if (this.pendingPreviewFailure) {
+            var preview = this.pendingPreviewFailure;
+            this.pendingPreviewFailure = undefined;
+            if (preview !== this.mapState.value.preview) {
+                this.flushMessages();
+                return;
+            }
+            this.guidanceSending = true;
+            Pebble.sendAppMessage({ DICTATE_PREVIEW_READY: -preview.token }, function () {
+                _this.guidanceSending = false;
+                _this.flushMessages();
+            }, function (err) {
+                console.error('Preview failure notification failed: ' + err.error);
+                _this.guidanceSending = false;
+                _this.flushMessages();
+            });
+            return;
+        }
         if (this.pendingGuidance) {
             var item_1 = this.pendingGuidance;
             this.pendingGuidance = undefined;
@@ -373,14 +428,15 @@ var MapHandler = /** @class */ (function () {
         if (this.pendingPixels) {
             var image = this.pendingPixels;
             this.pendingPixels = undefined;
-            this.sendBitmapToWatch(image.pixels, image.occupancy);
+            this.sendBitmapToWatch(image.pixels, image.occupancy, image.preview, image.tilesComplete);
         }
     };
-    MapHandler.prototype.sendBitmapToWatch = function (pixels, occupancy) {
+    MapHandler.prototype.sendBitmapToWatch = function (pixels, occupancy, preview, tilesComplete) {
         var _this = this;
+        if (tilesComplete === void 0) { tilesComplete = true; }
         this.sending = true;
-        // Reserve dictionary space for the final chunk's occupancy mask.
-        var chunkSize = Math.max(1, this.chunk_size - 16);
+        // Reserve dictionary space for the final chunk metadata.
+        var chunkSize = Math.max(1, this.chunk_size - 32);
         var compressed;
         try {
             if (test_data_1.ENABLE_LOGS)
@@ -392,6 +448,7 @@ var MapHandler = /** @class */ (function () {
         catch (e) {
             console.error('Compression failed:', e);
             this.sending = false;
+            this.reportPreviewFailure(preview);
             this.flushMessages();
             return;
         }
@@ -426,7 +483,7 @@ var MapHandler = /** @class */ (function () {
             }
             if (test_data_1.ENABLE_LOGS)
                 console.log('Sending chunk ' + index + '/' + totalChunks + ' (' + bytes.length + ' bytes)');
-            Pebble.sendAppMessage(__assign({ IMAGE_CHUNK_INDEX: index, IMAGE_CHUNKS_TOTAL: totalChunks, IMAGE_CHUNK_DATA: bytes }, (index === totalChunks - 1 ? { TRACK_OCCUPANCY: occupancy } : {})), function () {
+            Pebble.sendAppMessage(__assign({ IMAGE_CHUNK_INDEX: index, IMAGE_CHUNKS_TOTAL: totalChunks, IMAGE_CHUNK_DATA: bytes }, (index === totalChunks - 1 ? __assign({ TRACK_OCCUPANCY: occupancy }, (preview && preview === _this.mapState.value.preview ? { DICTATE_PREVIEW_READY: tilesComplete ? preview.token : -preview.token } : {})) : {})), function () {
                 sendChunk(index + 1);
                 if (test_data_1.ENABLE_LOGS)
                     console.log('Chunk ' + index + ' acked');
@@ -441,6 +498,7 @@ var MapHandler = /** @class */ (function () {
                 else {
                     console.error('Giving up on chunk ' + index + ' after ' + MAX_RETRIES + ' retries');
                     _this.sending = false;
+                    _this.reportPreviewFailure(preview);
                     _this.flushMessages();
                 }
             });

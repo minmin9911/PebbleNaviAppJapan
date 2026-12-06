@@ -28,6 +28,9 @@ static bool s_collecting_dests;
 static bool s_loading_history;
 static int s_dest_scroll_offset;
 static bool s_show_dictation;
+static bool s_preview_ready;
+static bool s_preview_failed;
+static uint32_t s_preview_token;
 
 static void update_backlight_label(void)
 {
@@ -100,6 +103,25 @@ static void draw_about(GContext* ctx, GRect bounds)
 static void menu_layer_update_proc(Layer* layer, GContext* ctx)
 {
     GRect bounds = layer_get_bounds(layer);
+
+    if (s_mode == MODE_DICTATE_PREVIEW)
+    {
+        graphics_context_set_fill_color(ctx, GColorBlack);
+        graphics_fill_rect(ctx, GRect(0, 0, bounds.size.w, 22), 0, GCornerNone);
+        graphics_context_set_text_color(ctx, GColorWhite);
+        graphics_draw_text(ctx, dictation_get_name(s_selected_index),
+                           fonts_get_system_font(FONT_KEY_GOTHIC_14_BOLD),
+                           GRect(0, 0, bounds.size.w, 22), GTextOverflowModeTrailingEllipsis,
+                           GTextAlignmentCenter, NULL);
+        if (!s_preview_ready) {
+            graphics_context_set_fill_color(ctx, GColorBlack);
+            graphics_fill_rect(ctx, GRect(0, bounds.size.h - 24, bounds.size.w, 24), 0, GCornerNone);
+            graphics_draw_text(ctx, s_preview_failed ? "取得失敗 戻る" : "地図を読込中", fonts_get_system_font(FONT_KEY_GOTHIC_14_BOLD),
+                               GRect(0, bounds.size.h - 24, bounds.size.w, 24),
+                               GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
+        }
+        return;
+    }
 
     graphics_context_set_fill_color(ctx, GColorBlack);
     graphics_fill_rect(ctx, bounds, 0, GCornerNone);
@@ -417,6 +439,16 @@ void menu_set_show_dictation(bool show)
     s_show_dictation = show;
 }
 
+void menu_preview_ready(int32_t result)
+{
+    uint32_t token = result < 0 ? (uint32_t)(-result) : (uint32_t)result;
+    if (s_mode == MODE_DICTATE_PREVIEW && token == s_preview_token) {
+        s_preview_failed = result < 0;
+        s_preview_ready = result > 0;
+        layer_mark_dirty(s_menu_layer);
+    }
+}
+
 void menu_hide(void)
 {
     s_mode = MODE_MAP;
@@ -440,7 +472,7 @@ static void reset_dest_collection(void)
 
 bool menu_handle_up(void)
 {
-    if (s_mode == MODE_MAP) return false;
+    if (s_mode == MODE_MAP || s_mode == MODE_DICTATE_PREVIEW) return false;
 
     if (s_mode == MODE_ABOUT)
     {
@@ -462,7 +494,7 @@ bool menu_handle_up(void)
 
 bool menu_handle_down(void)
 {
-    if (s_mode == MODE_MAP) return false;
+    if (s_mode == MODE_MAP || s_mode == MODE_DICTATE_PREVIEW) return false;
 
     if (s_mode == MODE_ABOUT)
     {
@@ -503,6 +535,13 @@ bool menu_handle_down(void)
 bool menu_handle_select(void)
 {
     if (s_mode == MODE_MAP) return false;
+    if (s_mode == MODE_DICTATE_PREVIEW)
+    {
+        if (!s_preview_ready) return true;
+        if (s_send_cb) s_send_cb(MESSAGE_KEY_DICTATE_PREVIEW_ACTION, (s_preview_token << 1) | 1);
+        menu_hide();
+        return true;
+    }
 
     if (s_mode == MODE_MAIN_MENU)
     {
@@ -596,8 +635,12 @@ bool menu_handle_select(void)
         }
         else
         {
-            if (s_send_cb) s_send_cb(MESSAGE_KEY_DICTATE_SELECT_INDEX, s_selected_index);
-            menu_hide();
+            s_preview_token = (s_preview_token % 0x7ffffe) + 1;
+            s_preview_ready = false;
+            s_preview_failed = false;
+            if (s_send_cb) s_send_cb(MESSAGE_KEY_DICTATE_SELECT_INDEX, (s_preview_token << 8) | s_selected_index);
+            s_mode = MODE_DICTATE_PREVIEW;
+            layer_mark_dirty(s_menu_layer);
         }
     }
 
@@ -607,6 +650,13 @@ bool menu_handle_select(void)
 bool menu_handle_back(void)
 {
     if (s_mode == MODE_MAP) return false;
+    if (s_mode == MODE_DICTATE_PREVIEW)
+    {
+        if (s_send_cb) s_send_cb(MESSAGE_KEY_DICTATE_PREVIEW_ACTION, s_preview_token << 1);
+        s_mode = MODE_DICTATE_LIST;
+        layer_mark_dirty(s_menu_layer);
+        return true;
+    }
 
     if (s_mode == MODE_DEST_LIST || s_mode == MODE_ABOUT)
     {
@@ -638,6 +688,11 @@ bool menu_handle_back(void)
 
 bool menu_handle_message(DictionaryIterator* iter)
 {
+    Tuple* preview_result = dict_find(iter, MESSAGE_KEY_DICTATE_PREVIEW_READY);
+    if (preview_result) {
+        menu_preview_ready(preview_result->value->int32);
+        return true;
+    }
     Tuple* total_t = dict_find(iter, MESSAGE_KEY_DEST_NAMES_TOTAL);
     if (total_t)
     {

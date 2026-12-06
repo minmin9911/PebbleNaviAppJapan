@@ -24,6 +24,7 @@ const location = new Subject<GeolocationPosition>();
 let navigationWatcher: number | undefined;
 let mapHandler: MapHandler | undefined;
 let displayedHistory: Destination[] = [];
+let previewDestination: { destination: Destination; token: number } | undefined;
 function startDestination(handler: MapHandler, destination: Destination): void {
   handler.selectRoute(destination);
   rememberDestination(destination);
@@ -91,11 +92,24 @@ fromEvent(Pebble, 'appmessage')
           }
 
           if (payload.DICTATE_SELECT_INDEX !== undefined) {
-            const idx = payload.DICTATE_SELECT_INDEX as number;
-            if (idx === 255) { repeatDictateSearch(mapHandler); return; }
+            const selection = payload.DICTATE_SELECT_INDEX as number;
+            if (selection === 255) { repeatDictateSearch(mapHandler); return; }
+            const idx = selection & 255;
             const result = dictationResults[idx];
             if (result) {
-              startDestination(mapHandler, result);
+              const token = selection >>> 8;
+              previewDestination = { destination: result, token };
+              mapHandler.showPreview(result, token);
+            }
+          }
+
+          if (payload.DICTATE_PREVIEW_ACTION !== undefined) {
+            const action = payload.DICTATE_PREVIEW_ACTION as number;
+            if (previewDestination && previewDestination.token === (action >>> 1)) {
+              const destination = previewDestination.destination;
+              previewDestination = undefined;
+              if (action & 1) startDestination(mapHandler, destination);
+              else mapHandler.closePreview();
             }
           }
 

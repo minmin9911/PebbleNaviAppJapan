@@ -83,11 +83,20 @@ function requestJson(url) {
         xhr.send();
     });
 }
+function photonDisplayName(name, properties) {
+    var tags = [properties.category || '', properties.osm_key || '', properties.osm_value || ''].join(' ').toLowerCase();
+    var type = '';
+    if (/bus[_ -]?(stop|station)|バス停|バス乗り場/.test(tags) || /バス停|バス乗り場/.test(name))
+        type = 'バス停';
+    else if (/\b(railway station|railway halt|railway tram_stop|train[_ -]?station|subway[_ -]?station)\b/.test(tags) || /駅$/.test(name))
+        type = '駅';
+    return type ? "[".concat(type, "] ").concat(name) : name;
+}
 function sendDictateResult(i, generation) {
     if (generation !== searchGeneration || i >= exports.dictationResults.length)
         return;
     var r = exports.dictationResults[i];
-    Pebble.sendAppMessage({ DICTATE_RESULT_INDEX: i, DICTATE_RESULT_NAME: (0, japanese_1.truncateUtf8)(r.name, 60), DICTATE_RESULT_DISTANCE: r.distance }, function () { return sendDictateResult(i + 1, generation); }, function (err) { return console.error('Dictate result send failed: ' + err.error); });
+    Pebble.sendAppMessage({ DICTATE_RESULT_INDEX: i, DICTATE_RESULT_NAME: (0, japanese_1.truncateUtf8)(r.displayName || r.name, 60), DICTATE_RESULT_DISTANCE: r.distance }, function () { return sendDictateResult(i + 1, generation); }, function (err) { return console.error('Dictate result send failed: ' + err.error); });
 }
 function validPlace(p) {
     return !!p.name && typeof p.lat === 'number' && typeof p.lng === 'number' && isFinite(p.lat) && isFinite(p.lng) && Math.abs(p.lat) <= 90 && Math.abs(p.lng) <= 180;
@@ -165,8 +174,13 @@ function dictateSearch(query_1, mapHandler_1) {
                     if (data && Array.isArray(data.features))
                         data.features.forEach(function (f) {
                             var c = f.geometry && f.geometry.coordinates;
-                            var p = { name: f.properties && f.properties.name, lat: c && c[1], lng: c && c[0] };
-                            if (validPlace(p) && !places.some(function (existing) { return existing.name === p.name; }))
+                            var properties = f.properties || {};
+                            var p = { name: properties.name, lat: c && c[1], lng: c && c[0] };
+                            if (p.name)
+                                p.displayName = photonDisplayName(p.name, properties);
+                            if (validPlace(p) && !places.some(function (existing) { return existing.name === p.name &&
+                                (existing.displayName || existing.name) === (p.displayName || p.name) &&
+                                (0, routing_1.haversine)(existing.lat, existing.lng, p.lat, p.lng) < 30; }))
                                 places.push(p);
                         });
                     return [3 /*break*/, 12];

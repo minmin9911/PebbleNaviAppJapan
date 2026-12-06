@@ -100,8 +100,17 @@ static void try_flush_pending(void)
     s_pending = false;
 }
 
+static void update_guidance_visibility(void)
+{
+    bool preview = menu_get_mode() == MODE_DICTATE_PREVIEW;
+    if (s_route_summary_layer) layer_set_hidden(text_layer_get_layer(s_route_summary_layer), preview || !s_route_summary_text || !s_route_summary_text[0]);
+    if (s_next_step_layer) layer_set_hidden(text_layer_get_layer(s_next_step_layer), preview || !s_next_step_text || !s_next_step_text[0]);
+    if (s_map_layer) layer_mark_dirty(s_map_layer);
+}
+
 int main_get_text_layers_height(void)
 {
+    if (menu_get_mode() == MODE_DICTATE_PREVIEW) return 0;
     if (s_next_step_layer && !layer_get_hidden(text_layer_get_layer(s_next_step_layer)))
     {
         return get_line2_height() + 18;
@@ -193,7 +202,7 @@ static void inbox_received(DictionaryIterator* iter, void* ctx)
         s_route_summary_text = malloc(len);
         memcpy(s_route_summary_text, nav_line1->value->cstring, len);
         text_layer_set_text(s_route_summary_layer, s_route_summary_text);
-        layer_set_hidden(text_layer_get_layer(s_route_summary_layer), s_route_summary_text[0] == '\0');
+        update_guidance_visibility();
     }
     Tuple* nav_line2 = dict_find(iter, MESSAGE_KEY_NAV_INFO_LINE2);
     if (nav_line2)
@@ -203,7 +212,7 @@ static void inbox_received(DictionaryIterator* iter, void* ctx)
         s_next_step_text = malloc(len);
         memcpy(s_next_step_text, nav_line2->value->cstring, len);
         text_layer_set_text(s_next_step_layer, s_next_step_text);
-        layer_set_hidden(text_layer_get_layer(s_next_step_layer), s_next_step_text[0] == '\0');
+        update_guidance_visibility();
     }
 
     Tuple* vibrate_pattern = dict_find(iter, MESSAGE_KEY_VIBRATE_PATTERN);
@@ -296,7 +305,7 @@ static void menu_send_callback(uint32_t key, uint32_t value)
 static void select_click_handler(ClickRecognizerRef recognizer, void* context)
 {
     if (!s_js_ready) return;
-    if (menu_handle_select()) return;
+    if (menu_handle_select()) { update_guidance_visibility(); return; }
     menu_show_main();
 }
 
@@ -314,7 +323,7 @@ static void down_click_handler(ClickRecognizerRef recognizer, void* context)
 
 static void back_click_handler(ClickRecognizerRef recognizer, void* context)
 {
-    if (menu_handle_back()) return;
+    if (menu_handle_back()) { update_guidance_visibility(); return; }
     window_stack_pop(s_main_window);
 }
 

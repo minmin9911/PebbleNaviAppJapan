@@ -331,7 +331,8 @@ function renderMapNormal(input) {
             }
         }
         catch (_c) {
-            /* skip failed tile */
+            if (input.onTileError)
+                input.onTileError();
         }
     }
     if (input.mapContrast)

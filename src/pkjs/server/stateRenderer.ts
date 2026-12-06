@@ -17,6 +17,7 @@ export const USER_Y_OFFSET = 0.85;
 
 export interface MapState {
   currentPos: { lat: number; lng: number };
+  preview?: { lat: number; lng: number; token: number };
   bearing?: number;
   smoothedHeading?: number;
   rotationStrategy?: 'route' | 'heading';
@@ -35,6 +36,7 @@ export interface MapState {
 
 export interface RenderOutput {
   pixels: Uint8Array;
+  tilesComplete: boolean;
   trackOccupancy: number;
   route?: RouteResult;
   nextStep?: {
@@ -49,10 +51,10 @@ export async function renderForState(
   isBw: boolean = false,
   userVerticalOffset: number = USER_Y_OFFSET,
 ): Promise<RenderOutput> {
-  let center = s.currentPos || s.origin;
+  let center = s.preview || s.currentPos || s.origin;
 
   const route =
-    existingRoute ??
+    s.preview ? undefined : existingRoute ??
     (s.dest && s.origin ? ((await fetchRoute(s.origin, s.dest, s.mode)) ?? undefined) : undefined);
 
   let nextStep: { step: RouteStep; remainingDist: number } | undefined;
@@ -66,9 +68,9 @@ export async function renderForState(
   }
 
   let mapRotation: number | undefined;
-  if (s.rotationMode && s.rotationStrategy === 'heading') {
+  if (!s.preview && s.rotationMode && s.rotationStrategy === 'heading') {
     if (s.smoothedHeading != null) mapRotation = -s.smoothedHeading;
-  } else if (s.rotationMode) {
+  } else if (!s.preview && s.rotationMode) {
     if (nextStep && s.currentPos) {
       mapRotation = -bearingTo(s.currentPos, nextStep.step.location);
     } else if (s.bearing != null) {
@@ -95,10 +97,11 @@ export async function renderForState(
   const vl = centerPx.wx - renderW / 2;
   const vt = centerPx.wy - renderH / 2;
 
-  const tx0 = Math.floor(vl / TILE_SIZE);
-  const ty0 = Math.floor(vt / TILE_SIZE);
-  const tx1 = Math.floor((vl + renderW - 1) / TILE_SIZE);
-  const ty1 = Math.floor((vt + renderH - 1) / TILE_SIZE);
+  const tileMax = 2 ** s.zoom - 1;
+  const tx0 = Math.max(0, Math.min(tileMax, Math.floor(vl / TILE_SIZE)));
+  const ty0 = Math.max(0, Math.min(tileMax, Math.floor(vt / TILE_SIZE)));
+  const tx1 = Math.max(0, Math.min(tileMax, Math.floor((vl + renderW - 1) / TILE_SIZE)));
+  const ty1 = Math.max(0, Math.min(tileMax, Math.floor((vt + renderH - 1) / TILE_SIZE)));
 
   const tilePromises: Promise<{ tx: number; ty: number; buffer: Uint8Array } | null>[] = [];
   for (let tx = tx0; tx <= tx1; tx++) {
@@ -138,6 +141,7 @@ export async function renderForState(
     if (lastSegment.length) lastSegment.push([s.currentPos.lng, s.currentPos.lat]);
   }
 
+  let tilesComplete = tileResults.every((tile) => tile !== null);
   const rgba = renderMap({
     width: renderW,
     height: renderH,
@@ -146,13 +150,14 @@ export async function renderForState(
     outputUserOffsetY: outUserOffsetY,
     zoom: s.zoom,
     center,
-    start: s.origin,
-    dest: s.dest,
-    currentPos: s.currentPos,
+    start: s.preview ? undefined : s.origin,
+    dest: s.preview || s.dest,
+    currentPos: s.preview ? undefined : s.currentPos,
     bearing: s.bearing,
     route: renderRoute,
-    trackSegments: displayTrack,
+    trackSegments: s.preview ? undefined : displayTrack,
     tiles,
+    onTileError: () => { tilesComplete = false; },
     userOffsetY: renderH / 2,
     rotation: mapRotation,
     isBw: isBw,
@@ -165,6 +170,7 @@ export async function renderForState(
 
   return {
     pixels,
+    tilesComplete,
     trackOccupancy: trackOccupancy(displayTrack, center, s.zoom, s.width, s.height, mapRotation, outUserOffsetY),
     route,
     nextStep,

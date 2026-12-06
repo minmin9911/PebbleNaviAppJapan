@@ -41,7 +41,9 @@
       "NAV_MANEUVER",
       "ARRIVED",
       "TRACK_OCCUPANCY",
-      "HISTORY_SELECT_INDEX"
+      "HISTORY_SELECT_INDEX",
+      "DICTATE_PREVIEW_ACTION",
+      "DICTATE_PREVIEW_READY"
     ],
     "projectType": "native",
     "resources": {

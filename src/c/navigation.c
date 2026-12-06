@@ -1,5 +1,6 @@
 #include <pebble.h>
 #include "navigation.h"
+#include "menu.h"
 
 //#define DEBUG_PNG
 
@@ -245,7 +246,7 @@ static void map_update_proc(Layer* layer, GContext* ctx)
     graphics_context_set_text_color(ctx, GColorWhite);
     graphics_draw_text(ctx, "*", fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD), GRect(gear_rect.origin.x, gear_rect.origin.y, gear_rect.size.w, gear_rect.size.h), GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
 #endif
-    draw_maneuver(ctx);
+    if (menu_get_mode() != MODE_DICTATE_PREVIEW) draw_maneuver(ctx);
 }
 
 static void init_default_palette(void)
@@ -528,6 +529,9 @@ bool navigation_handle_message(DictionaryIterator* iter)
             APP_LOG(APP_LOG_LEVEL_INFO, "All %d chunks received, updating bitmap", s_chunks_received);
 #endif
             apply_palette(s_bitmap);
+            Tuple* preview_ready = dict_find(iter, MESSAGE_KEY_DICTATE_PREVIEW_READY);
+            if (preview_ready && s_decompressed_offset == s_bitmap_data_size)
+                menu_preview_ready(preview_ready->value->int32);
             layer_mark_dirty(s_map_layer);
 #ifdef DEBUG_PNG
             APP_LOG(APP_LOG_LEVEL_INFO, "Layer marked dirty");

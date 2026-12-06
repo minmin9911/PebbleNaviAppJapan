@@ -10,6 +10,7 @@ typedef enum {
     MODE_ABOUT,
     MODE_DICTATE_LIST,
     MODE_DICTATE_WAITING,
+    MODE_DICTATE_PREVIEW,
 } MenuMode;
 
 typedef enum {
@@ -29,6 +30,7 @@ void menu_set_route_mode(RouteMode mode);
 void menu_set_rotation_mode(int mode);
 void menu_set_show_dictation(bool show);
 void menu_hide(void);
+void menu_preview_ready(int32_t result);
 bool menu_handle_up(void);
 bool menu_handle_down(void);
 bool menu_handle_select(void);

@@ -4,6 +4,7 @@ const UA = 'pebble-map-renderer/1.0';
 
 export function worldPixel(lat: number, lng: number, zoom: number) {
   const n = 2 ** zoom;
+  lat = Math.max(-85.05112878, Math.min(85.05112878, lat));
   const x = (lng + 180) / 360;
   const y =
     (1 -

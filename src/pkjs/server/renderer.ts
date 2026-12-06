@@ -14,6 +14,7 @@ export interface RenderInput {
   route?: RouteResult;
   trackSegments?: [number, number][][];
   tiles: Array<{ buffer: Uint8Array; tx: number; ty: number }>;
+  onTileError?: () => void;
   userOffsetY?: number;
   rotation?: number;
   outputWidth?: number;
@@ -433,7 +434,7 @@ function renderMapNormal(input: RenderInput): Uint8Array {
         }
       }
     } catch {
-      /* skip failed tile */
+      if (input.onTileError) input.onTileError();
     }
   }
 
